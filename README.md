@@ -20,9 +20,9 @@
 | `config.js` | **Supabase URL / Anon Key** 입력하는 곳 (비워 두면 데모 모드) |
 | `demo-data.js` | 데모 모드에서만 쓰는 샘플 교인 18명·심방 4건·출석 2주 |
 | `supabase_schema.sql` | 테이블 5개 + 뷰 1개 + RLS 정책 + 트리거 + 사진 저장소 |
-| `manifest.webmanifest`, `sw.js` | 홈 화면에 추가(PWA) · 오프라인 캐시 (캐시 이름 `raon-directory-v6`) |
+| `manifest.webmanifest`, `sw.js` | 홈 화면에 추가(PWA) · 오프라인 캐시 (캐시 이름 `raon-directory-v7`) |
 | `icons/` | 앱 아이콘 (192·512·apple-touch·favicon) — 실제 교회 외관 어반스케치 기반 |
-| `assets/` | 실제 교회 사진·어반스케치 최적화 이미지 — `church-welcome.jpg`(건물 외관, 로그인 배너·초대 안내) · `church-sketch.jpg`(외관 어반스케치, 헤더·배너 배지) · `church-sanctuary.jpg`(예배당 내부, 화면 미사용 예비 자산) |
+| `assets/` | 실제 교회 사진·어반스케치 최적화 이미지 — `church-welcome.jpg`(건물 외관, 로그인 배너·초대 안내) · `church-sketch.jpg`(외관 어반스케치, 헤더 로고 배지) · `church-sanctuary.jpg`(예배당 내부, 화면 미사용 예비 자산) |
 
 ---
 
@@ -162,7 +162,7 @@ window.RAON_CONFIG = {
   단, Supabase 무료 프로젝트는 **7일 동안 요청이 없으면 일시정지**되니, 주 1회라도 앱을 열어 두세요(일시정지 시 대시보드에서 Restore).
 - **백업**: 주기적으로 Supabase **Table Editor → Export CSV** 또는 `pg_dump`로 백업을 받아 두세요.
 - **교인 명단 일괄 등록**: 기존 엑셀 명단이 생기면 CSV로 정리해 Table Editor에서 `members`에 Import 하거나, 교인 관리의 ‘새 교인 등록’으로 하나씩 넣을 수 있습니다. (필수 컬럼: `name`; 선택: `position`, `department`, `phone`, `birth_date`, `address`, `family`, `faith_status`, `registered_date`, `prayer_request`, `*_public`, `is_approved=true`)
-- **파일을 고쳤을 때**: `sw.js`의 `CACHE = 'raon-directory-v6'` 버전을 `v7`처럼 올리면 폰에 캐시된 옛 화면이 갱신됩니다.
+- **파일을 고쳤을 때**: `sw.js`의 `CACHE = 'raon-directory-v7'` 버전을 `v8`처럼 올리면 폰에 캐시된 옛 화면이 갱신됩니다.
 - **교회 이름·부제·부서·직분·초대 문구**: 앱의 **설정** 탭에서 바꾸면 `church_settings` 테이블에 저장됩니다. `config.js`의 `CHURCH` 값은 설정을 불러오기 전(로그인 화면)의 기본 표시에 쓰입니다.
 - **앱 색·화면 문구**: `style.css`의 `:root` 색 변수에서 바꿀 수 있습니다.
 
@@ -189,3 +189,4 @@ window.RAON_CONFIG = {
 - 전화·문자·번호 복사 버튼 세트 34/34 항목 검증 통과(`tel:`/`sms:` 숫자 링크, 48px 터치 영역, 클립보드 복사 + 토스트, execCommand 폴백, 접근성 위반 0)
 - **실제 교회 사진·어반스케치 반영(2026-12-19)**: 로그인/회원가입 상단 환영 배너(실제 건물 사진), 헤더 로고 배지·PWA 아이콘(어반스케치), 초대 안내 모달 교회 건물 사진 배너. 이미지 로드 실패 0건(404 없음), 콘솔·페이지 에러 0건, 가로 넘침 0건, axe-core 위반 0건(로그인·회원가입·비밀번호 재설정·교인 수첩·초대 안내 모달, 모바일·데스크톱), 대비 4.5:1 이상 — 상세는 `../raon_directory_review/VERIFICATION.md` 6절.
 - **교인 수첩 상단 예배당 썸네일 제거(2026-12-19, `raon-directory-v6`)**: 교인 수첩 상단(`.page-head-dir`)의 작은 예배당 사진 박스와 관련 스타일(`.page-photo`)을 빼 제목·안내 문구만 깔끔하게 보이게 정리. 헤더 어반스케치 로고·로그인 배너·초대 안내 모달 사진은 그대로. 스크린샷 `mobile_01_directory_top.png`·`desktop_01_directory.png` 재촬영, 콘솔·페이지 에러 0건, 가로 넘침 0건.
+- **로그인 화면 배너 겹침 배지 제거(2026-12-19, `raon-directory-v7`)**: 로그인/회원가입/비밀번호 재설정 상단 환영 배너 오른쪽 아래에 겹쳐 있던 작은 어반스케치 배지(`.auth-hero-badge`)와 관련 스타일을 제거. 큰 교회 건물 배너(`church-welcome.jpg`)와 로그인 후 상단 헤더의 어반스케치 로고(`church-sketch.jpg`)는 그대로. 스크린샷 `edge_10_auth_login.png`·`edge_11_auth_signup.png`·`edge_12_auth_forgot.png`·`edge_13_auth_desktop.png` 재촬영, 콘솔·페이지 에러 0건, 가로 넘침 0건, axe-core 위반 0건.

@@ -95,7 +95,7 @@ function icon(name, cls = '') {
   return `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 }
 
-// 상단 헤더·로그인 화면의 교회 배지 — 실제 교회 외관 어반스케치(정사각 크롭)
+// 상단 헤더의 교회 배지 — 실제 교회 외관 어반스케치(정사각 크롭)
 const LOGO_BADGE = `<img class="logo" src="assets/church-sketch.jpg" alt="" width="44" height="44" decoding="async">`;
 
 /* ------------------------------------------------------------------ 유틸 */
@@ -987,7 +987,6 @@ function authHtml() {
     <div class="auth-card auth-card-photo">
       <div class="auth-hero">
         <img class="auth-hero-photo" src="assets/church-welcome.jpg" alt="라온성은교회 건물 외관 — 하늘 아래 십자가와 ‘라온성은교회’ 현판이 보이는 예배당" width="976" height="440" fetchpriority="high" decoding="async">
-        <img class="auth-hero-badge" src="assets/church-sketch.jpg" alt="" width="58" height="58" decoding="async">
       </div>
       <div class="auth-brand">
         <h1 class="auth-title">${esc(churchName())} 교적부</h1>
