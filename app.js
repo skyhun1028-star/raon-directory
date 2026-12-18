@@ -239,7 +239,9 @@ const state = {
   profiles: [],        // 관리자: 전체 사용자(profiles) — 권한 관리
   deptDraft: null,     // [{ old, name }] 부서 목록 편집본
   posDraft: null,      // [{ old, name }] 직분 목록 편집본
-  setQ: ''             // 권한 관리 검색어
+  setQ: '',            // 권한 관리 검색어
+  modalTrigger: null,  // 모달을 연 요소 — 닫을 때 이곳으로 포커스를 돌려놓는다
+  familyBack: null     // 동명이인 선택 모달에서 ‘이전 교적’으로 돌아갈 곳 { mode, id }
 };
 
 /* ------------------------------------------------------------------ 데모 저장소 */
@@ -705,13 +707,30 @@ function toast(msg, kind = '') {
 
 function openModal(html) {
   const root = document.getElementById('modal-root');
+  const wasOpen = !!root.innerHTML;
+  if (!wasOpen) {
+    // 새로 연 모달이면 모달을 연 요소를 기억한다. 모달 안에서 다른 교적으로 바꿔 열 때는 처음 연 곳을 그대로 둔다.
+    const ae = document.activeElement;
+    state.modalTrigger = (ae && ae !== document.body && ae.closest && !ae.closest('#modal-root')) ? ae : null;
+  }
   root.innerHTML = html;
   document.body.classList.add('modal-open');
+  const dlg = root.querySelector('.modal');
+  if (dlg) {
+    if (!dlg.hasAttribute('tabindex')) dlg.setAttribute('tabindex', '-1');
+    try { dlg.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
 }
 function closeModal() {
   document.getElementById('modal-root').innerHTML = '';
   document.body.classList.remove('modal-open');
   if (confirmResolver) { const r = confirmResolver; confirmResolver = null; r(false); }
+  const trig = state.modalTrigger;
+  state.modalTrigger = null;
+  state.familyBack = null;
+  if (trig && document.contains(trig) && typeof trig.focus === 'function') {
+    try { trig.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
 }
 
 function confirmDialog({ title, message, confirmLabel = '확인', danger = false }) {
@@ -1121,29 +1140,151 @@ function filteredDirectory() {
     || String(a.name).localeCompare(String(b.name), 'ko'));
 }
 
+/* ------------------------------------------------------------------ 가족관계 이름 링크 */
+// 가족관계 문자열(예: "배우자(박미라) 자녀(최선우)") 안에서 등록된 교인 이름을 찾아
+// 그 교인의 상세 모달로 바로 이동하는 버튼으로 바꾼다. 교적에 없는 이름은 일반 텍스트로 남긴다.
+const FAMILY_PARTICLES = ['에게서', '한테서', '에게', '한테', '께서', '부터', '까지', '보다', '처럼', '같이', '하고', '이랑', '께', '와', '과', '은', '는', '이', '가', '을', '를', '의', '에', '도', '만', '님', '씨', '네', '랑'];
+
+function myMemberId() { return (state.myMember && state.myMember.id) || ''; }
+
+function isFamilyWordChar(ch) {
+  return !!ch && /[0-9A-Za-z\u3131-\u318E\uAC00-\uD7A3]/.test(ch);
+}
+
+// 성도 화면(공개)은 승인된 교인 수첩 목록, 교역자 상세는 전체 교적 목록에서 찾는다.
+function familyCandidates(mode) {
+  return mode === 'admin' ? (state.members || []) : (state.directory || []);
+}
+
+// 이름이 낱말 경계에서 정확히 나타나는 위치만 찾는다(긴 이름 우선, 괄호·조사 허용).
+function findFamilyNameHits(text, names) {
+  const sorted = names.slice().sort((a, b) => b.length - a.length);
+  const hits = [];
+  let i = 0;
+  while (i < text.length) {
+    let hit = null;
+    for (const name of sorted) {
+      if (!name || name.length < 2 || !text.startsWith(name, i)) continue;
+      if (i > 0 && isFamilyWordChar(text[i - 1])) continue;
+      const end = i + name.length;
+      let ok = end >= text.length || !isFamilyWordChar(text[end]);
+      if (!ok) {
+        // 이름 뒤에 붙은 조사(한두 개까지: ‘박미라와’, ‘하준이는’)는 이름에 포함하지 않고 통과시킨다.
+        let pos = end;
+        for (let step = 0; step < 2 && !ok; step++) {
+          let moved = false;
+          for (const p of FAMILY_PARTICLES) {
+            if (!text.startsWith(p, pos)) continue;
+            pos += p.length;
+            moved = true;
+            if (pos >= text.length || !isFamilyWordChar(text[pos])) ok = true;
+            break;
+          }
+          if (!moved) break;
+        }
+      }
+      if (!ok) continue;
+      hit = { name, start: i, end };
+      break;
+    }
+    if (hit) { hits.push(hit); i = hit.end; }
+    else i += 1;
+  }
+  return hits;
+}
+
+function familyHtml(family, opts = {}) {
+  const text = String(family == null ? '' : family);
+  if (!text) return '';
+  const mode = opts.mode === 'admin' ? 'admin' : 'public';
+  const selfId = opts.selfId != null ? opts.selfId : myMemberId();
+  const byName = new Map();
+  for (const m of familyCandidates(mode)) {
+    if (!m || !m.name) continue;
+    if (selfId && m.id === selfId) continue; // 본인은 제외
+    const nm = String(m.name).trim();
+    if (nm.length < 2) continue;
+    if (!byName.has(nm)) byName.set(nm, []);
+    byName.get(nm).push(m);
+  }
+  const hits = findFamilyNameHits(text, Array.from(byName.keys()));
+  if (!hits.length) return esc(text);
+  let html = '';
+  let cursor = 0;
+  for (const hit of hits) {
+    const list = byName.get(hit.name) || [];
+    html += esc(text.slice(cursor, hit.start));
+    if (list.length === 1) {
+      html += `<button type="button" class="fam-link" data-action="open-family-member" data-mode="${mode}" data-id="${esc(list[0].id)}" aria-label="${esc(hit.name)} 교적 보기">${esc(hit.name)}${icon('chevron-right')}</button>`;
+    } else if (list.length > 1) {
+      html += `<button type="button" class="fam-link multi" data-action="pick-family-member" data-mode="${mode}" data-name="${esc(hit.name)}" data-self="${esc(selfId)}" aria-label="${esc(hit.name)} 같은 이름 ${list.length}명 중 선택">${esc(hit.name)}<span class="fam-count" aria-hidden="true">${list.length}</span></button>`;
+    } else {
+      html += esc(hit.name);
+    }
+    cursor = hit.end;
+  }
+  html += esc(text.slice(cursor));
+  return html;
+}
+
+function openFamilyPicker(name, mode, selfId) {
+  const wmode = mode === 'admin' ? 'admin' : 'public';
+  const sid = selfId != null ? selfId : myMemberId();
+  const list = familyCandidates(wmode).filter((m) => m && String(m.name || '').trim() === name && (!sid || m.id !== sid));
+  if (!list.length) { toast('해당 이름의 교적을 찾을 수 없어요.', 'error'); return; }
+  if (list.length === 1) { if (wmode === 'admin') openAdminModal(list[0].id); else openPublicModal(list[0].id); return; }
+  const prev = document.querySelector('#modal-root .modal');
+  state.familyBack = (prev && prev.dataset.memberId) ? { mode: prev.dataset.mode === 'admin' ? 'admin' : 'public', id: prev.dataset.memberId } : null;
+  const rowsHtml = list.map((m) => `<button type="button" class="fampick-row" data-action="open-family-member" data-mode="${wmode}" data-id="${esc(m.id)}" aria-label="${esc(m.name)} ${esc(m.department)} ${esc(m.position)} 교적 보기">
+      <span class="avatar sm">${avatarInner(m)}</span>
+      <span class="fampick-main">
+        <span class="fampick-name">${esc(m.name)}${wmode === 'admin' && m.is_approved === false ? '<span class="status wait small">승인 대기</span>' : ''}</span>
+        <span class="mcard-meta"><span class="badge pos">${esc(m.position)}</span><span class="badge dept">${esc(m.department)}</span></span>
+      </span>
+      ${icon('chevron-right', 'fampick-go')}
+    </button>`).join('');
+  openModal(`<div class="modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">같은 이름의 교인</h2>
+        <button type="button" class="iconbtn" data-action="close-modal" aria-label="닫기">${icon('x')}</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint">‘${esc(name)}’ 이름의 교인이 <b>${list.length}명</b> 있어요. 찾는 분을 선택하면 교적이 열려요.</p>
+        <div class="fampick-list">${rowsHtml}</div>
+      </div>
+      <div class="modal-foot modal-foot-wrap">
+        ${state.familyBack ? `<button type="button" class="btn btn-ghost btn-sm" data-action="family-back">${icon('chevron-right', 'back-ic')}이전 교적</button>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-action="close-modal">닫기</button>
+      </div>
+    </div>
+  </div>`);
+}
+
 function directoryCard(m) {
   const rows = [];
   const row = (ic, html) => `<div class="mrow">${icon(ic)}<span>${html}</span></div>`;
-  // 카드 전체가 버튼 역할이므로 카드 안에는 링크(전화 걸기)를 두지 않고, 상세 모달에서 연결합니다.
+  // 카드 전체(article)를 누르면 상세 모달이 열리고, 키보드 포커스는 머리 부분 버튼(.mcard-open)이 맡는다.
+  // 카드 안의 가족 이름 버튼은 각자 data-action="open-family-member" 로 그 가족의 교적을 연다.
   if (m.phone) rows.push(row('phone', `<span class="tel-text">${esc(m.phone)}</span>`));
   if (m.birth_date) rows.push(row('cake', esc(fmtBirth(m.birth_date, m.birth_calendar))));
   if (m.address) rows.push(row('pin', esc(m.address)));
-  if (m.family) rows.push(row('users', esc(m.family)));
+  if (m.family) rows.push(row('users', familyHtml(m.family, { mode: 'public' })));
   const faith = [m.faith_status, m.registered_date ? '등록 ' + fmtDot(m.registered_date) : ''].filter(Boolean).join(' · ');
   if (faith) rows.push(row('shield', esc(faith)));
   const hasBody = rows.length || m.prayer_request;
-  return `<div class="mcard" role="button" tabindex="0" data-action="open-public" data-id="${esc(m.id)}" aria-label="${esc(m.name)} 교적 자세히 보기">
-    <div class="mcard-head">
-      <div class="avatar">${avatarInner(m)}</div>
-      <div class="mcard-title">
-        <div class="mcard-name">${esc(m.name)}</div>
-        <div class="mcard-meta"><span class="badge pos">${esc(m.position)}</span><span class="badge dept">${esc(m.department)}</span></div>
-      </div>
-    </div>
+  return `<article class="mcard" data-action="open-public" data-id="${esc(m.id)}">
+    <button type="button" class="mcard-head mcard-open" data-action="open-public" data-id="${esc(m.id)}" aria-label="${esc(m.name)} 교적 자세히 보기">
+      <span class="avatar">${avatarInner(m)}</span>
+      <span class="mcard-title">
+        <span class="mcard-name">${esc(m.name)}</span>
+        <span class="mcard-meta"><span class="badge pos">${esc(m.position)}</span><span class="badge dept">${esc(m.department)}</span></span>
+      </span>
+    </button>
     ${rows.length ? `<div class="mcard-rows">${rows.join('')}</div>` : ''}
     ${m.prayer_request ? `<div class="prayer-quote">${icon('heart')}<div><span class="pq-label">기도제목</span><p>${esc(m.prayer_request)}</p></div></div>` : ''}
     ${!hasBody ? `<div class="muted-note">아직 공개한 정보가 없어요</div>` : ''}
-  </div>`;
+  </article>`;
 }
 
 function updateDirList() {
@@ -1236,7 +1377,7 @@ function publicDetailHtml(m) {
   if (m.phone) rows.push(detailRow('phone', '연락처', `<span class="tel-text">${esc(m.phone)}</span>`));
   if (m.birth_date) rows.push(detailRow('cake', '생년월일', esc(fmtBirth(m.birth_date, m.birth_calendar))));
   if (m.address) rows.push(detailRow('pin', '주소', esc(m.address)));
-  if (m.family) rows.push(detailRow('users', '가족관계', esc(m.family)));
+  if (m.family) rows.push(detailRow('users', '가족관계', familyHtml(m.family, { mode: 'public' })));
   const faith = [m.faith_status, m.registered_date ? '등록 ' + fmtDot(m.registered_date) : ''].filter(Boolean).join(' · ');
   if (faith) rows.push(detailRow('shield', '신앙 · 등록', esc(faith)));
   return `${rows.length ? `<div class="drows">${rows.join('')}</div>` : ''}
@@ -1249,7 +1390,7 @@ function openPublicModal(id) {
   const m = state.directory.find((x) => x.id === id);
   if (!m) return;
   openModal(`<div class="modal-overlay">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" data-member-id="${esc(m.id)}" data-mode="public">
       <div class="modal-head">
         <h2 class="modal-title" id="modal-title">교적 카드</h2>
         <button type="button" class="iconbtn" data-action="close-modal" aria-label="닫기">${icon('x')}</button>
@@ -1446,12 +1587,12 @@ function updateAdminList() {
 function visBadge(pub) {
   return `<span class="vis-tag ${pub ? 'pub' : 'priv'}">${pub ? icon('globe') + '전체 공개' : icon('lock') + '교역자만'}</span>`;
 }
-function adminFieldRow(ic, label, value, isPublic) {
+function adminFieldRow(ic, label, value, isPublic, valueHtml) {
   return `<div class="adrow">
     <span class="drow-ic">${icon(ic)}</span>
     <div class="drow-body">
       <div class="adrow-top"><span class="drow-label">${label}</span>${visBadge(isPublic)}</div>
-      <div class="drow-val">${value ? esc(value) : '<span class="unset">미입력</span>'}</div>
+      <div class="drow-val">${valueHtml || (value ? esc(value) : '<span class="unset">미입력</span>')}</div>
     </div>
   </div>`;
 }
@@ -1463,7 +1604,7 @@ function adminDetailHtml(m) {
       ${adminFieldRow('phone', '연락처', m.phone, m.phone_public)}
       ${adminFieldRow('cake', '생년월일', birth, m.birth_public)}
       ${adminFieldRow('pin', '주소', m.address, m.address_public)}
-      ${adminFieldRow('users', '가족관계', m.family, m.family_public)}
+      ${adminFieldRow('users', '가족관계', m.family, m.family_public, familyHtml(m.family, { mode: 'admin' }))}
       ${adminFieldRow('shield', '신앙 · 등록', faith, m.faith_public)}
       ${adminFieldRow('heart', '기도제목', m.prayer_request, m.prayer_public)}
     </div>
@@ -1524,7 +1665,7 @@ function openAdminModal(id) {
   const m = (state.members || []).find((x) => x.id === id);
   if (!m) return;
   openModal(`<div class="modal-overlay">
-    <div class="modal modal-tall" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal modal-tall" role="dialog" aria-modal="true" aria-labelledby="modal-title" data-member-id="${esc(m.id)}" data-mode="admin">
       <div class="modal-head">
         <h2 class="modal-title" id="modal-title">교적 상세</h2>
         <button type="button" class="iconbtn" data-action="close-modal" aria-label="닫기">${icon('x')}</button>
@@ -2781,6 +2922,25 @@ async function handleAction(target, ev) {
     case 'open-public':
       openPublicModal(target.dataset.id);
       break;
+    case 'open-family-member': {
+      const id = target.dataset.id || '';
+      const mode = target.dataset.mode === 'admin' ? 'admin' : 'public';
+      const exists = mode === 'admin' ? (state.members || []).some((m) => m.id === id) : (state.directory || []).some((m) => m.id === id);
+      if (!exists) { toast('해당 교적을 찾을 수 없어요.', 'error'); break; }
+      if (mode === 'admin') openAdminModal(id); else openPublicModal(id);
+      break;
+    }
+    case 'pick-family-member':
+      openFamilyPicker(target.dataset.name || '', target.dataset.mode === 'admin' ? 'admin' : 'public', target.dataset.self != null ? target.dataset.self : undefined);
+      break;
+    case 'family-back': {
+      const back = state.familyBack;
+      state.familyBack = null;
+      if (back && back.id) {
+        if (back.mode === 'admin') openAdminModal(back.id); else openPublicModal(back.id);
+      }
+      break;
+    }
 
     case 'vis':
       onVisClick(target);
