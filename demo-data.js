@@ -22,6 +22,8 @@
     var stamp = now.toISOString();
     var lastSun = iso(lastSunday(now));
     var prevSun = iso(addDays(lastSunday(now), -7));
+    var prev2Sun = iso(addDays(lastSunday(now), -14));
+    var prev3Sun = iso(addDays(lastSunday(now), -21));
 
     // 공개 범위 기본값: 연락처·생년·주소·가족관계는 '교역자만', 기도제목·신앙·사진은 '전체 공개'
     function member(o) {
@@ -250,6 +252,42 @@
     mark(prevSun, 'm15', '유년부', 'present');
     mark(prevSun, 'm16', '새가족', 'present');
     mark(prevSun, 'm17', '새가족', 'absent');
+    // 두 주 전 주일 — 한상우(m05)·장민호(m17) 결석
+    mark(prev2Sun, 'm01', '교역자', 'present');
+    mark(prev2Sun, 'm02', '장년부', 'present');
+    mark(prev2Sun, 'm03', '남전도회', 'present');
+    mark(prev2Sun, 'm04', '여전도회', 'present');
+    mark(prev2Sun, 'm05', '남전도회', 'absent');
+    mark(prev2Sun, 'm06', '여전도회', 'present');
+    mark(prev2Sun, 'm07', '교역자', 'present');
+    mark(prev2Sun, 'm08', '청년부', 'present');
+    mark(prev2Sun, 'm09', '청년부', 'present');
+    mark(prev2Sun, 'm10', '청년부', 'present');
+    mark(prev2Sun, 'm11', '중고등부', 'present');
+    mark(prev2Sun, 'm12', '중고등부', 'present');
+    mark(prev2Sun, 'm13', '유년부', 'present');
+    mark(prev2Sun, 'm14', '유년부', 'present');
+    mark(prev2Sun, 'm15', '유년부', 'present');
+    mark(prev2Sun, 'm16', '새가족', 'present');
+    mark(prev2Sun, 'm17', '새가족', 'absent');
+    // 세 주 전 주일 — 한상우(m05)·이준서(m12)·장민호(m17) 결석
+    mark(prev3Sun, 'm01', '교역자', 'present');
+    mark(prev3Sun, 'm02', '장년부', 'present');
+    mark(prev3Sun, 'm03', '남전도회', 'present');
+    mark(prev3Sun, 'm04', '여전도회', 'present');
+    mark(prev3Sun, 'm05', '남전도회', 'absent');
+    mark(prev3Sun, 'm06', '여전도회', 'present');
+    mark(prev3Sun, 'm07', '교역자', 'present');
+    mark(prev3Sun, 'm08', '청년부', 'present');
+    mark(prev3Sun, 'm09', '청년부', 'present');
+    mark(prev3Sun, 'm10', '청년부', 'present');
+    mark(prev3Sun, 'm11', '중고등부', 'present');
+    mark(prev3Sun, 'm12', '중고등부', 'absent');
+    mark(prev3Sun, 'm13', '유년부', 'present');
+    mark(prev3Sun, 'm14', '유년부', 'present');
+    mark(prev3Sun, 'm15', '유년부', 'present');
+    mark(prev3Sun, 'm16', '새가족', 'present');
+    mark(prev3Sun, 'm17', '새가족', 'absent');
 
     // 교역자 ‘설정’ 탭에서 관리하는 교회 기본값 (실제 서비스에서는 church_settings 테이블 id=1 행)
     var settings = {

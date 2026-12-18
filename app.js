@@ -78,6 +78,8 @@ const ICONS = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   'chevron-right': '<path d="M9 18l6-6-6-6"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  alert: '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   refresh: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -108,6 +110,7 @@ function esc(v) {
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function pad2(n) { return String(n).padStart(2, '0'); }
 function isoOf(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+function addDaysISO(iso, delta) { const d = parseISO(iso); d.setDate(d.getDate() + delta); return isoOf(d); }
 function todayISO() { return isoOf(new Date()); }
 function lastSundayISO(base = new Date()) {
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
@@ -214,9 +217,15 @@ const state = {
   directory: [],
   members: [],         // admin: 전체 교적
   visitations: [],     // admin
-  attendanceRows: [],  // admin
+  attendanceRows: [],  // admin — 출석 체크(선택한 날짜)
   attendanceDate: lastSundayISO(),
   attendanceDept: '장년부',
+  attendanceView: 'check',   // 'check' | 'stats' — 주일 출석 탭 안의 세그먼트 전환
+  attendancePeriod: '4w',    // '4w' | '8w' | 'month' | 'all' — 출석 통계 기간
+  attRangeRows: [],          // admin — 출석 통계용 기간 내 attendance 행
+  attStatsQ: '',             // 통계 성도 검색어
+  attStatsDept: '전체',
+  attStatsSort: 'rate-asc',
 
   dirQ: '', dirDept: '전체',
   admQ: '', admDept: '전체', admPos: '전체',
@@ -432,6 +441,11 @@ class DemoStore {
   async listAttendance(date) {
     return this.data.attendance.filter((a) => a.service_date === date).map(clone);
   }
+  async listAttendanceRange(from, to) {
+    return this.data.attendance
+      .filter((a) => (!from || a.service_date >= from) && (!to || a.service_date <= to))
+      .map(clone);
+  }
   async setAttendance(date, member, status) {
     this.data.attendance = this.data.attendance.filter((a) => !(a.service_date === date && a.member_id === member.id));
     if (status) {
@@ -609,6 +623,14 @@ class SupabaseStore {
   }
   async listAttendance(date) {
     const { data, error } = await this.sb.from('attendance').select('*').eq('service_date', date);
+    if (error) throw error;
+    return data || [];
+  }
+  async listAttendanceRange(from, to) {
+    let q = this.sb.from('attendance').select('*');
+    if (from) q = q.gte('service_date', from);
+    if (to) q = q.lte('service_date', to);
+    const { data, error } = await q;
     if (error) throw error;
     return data || [];
   }
@@ -1057,7 +1079,8 @@ function renderView() {
     updateVisList();
   } else if (state.tab === 'attendance') {
     inner.innerHTML = attendanceHtml();
-    updateAttendanceUI();
+    if (state.attendanceView === 'stats') updateAttPeople();
+    else updateAttendanceUI();
   } else if (state.tab === 'settings' && state.role === 'admin') {
     inner.innerHTML = settingsHtml();
     updateSettingsProfileList();
@@ -1813,16 +1836,297 @@ function attStatusOf(memberId) {
   return r ? r.status : null;
 }
 
+/* --- 출석 통계 (기간별 추이·부서 평균·연속 결석·성도별 현황) --- */
+const ATT_PERIODS = [
+  { id: '4w', label: '최근 4주' },
+  { id: '8w', label: '최근 8주' },
+  { id: 'month', label: '이번 달' },
+  { id: 'all', label: '전체' }
+];
+// 선택한 기간의 범위(YYYY-MM-DD). '전체'는 { from: '', to: '' }
+function attPeriodRange(period) {
+  const today = todayISO();
+  const lastSun = lastSundayISO();
+  if (period === '8w') return { from: addDaysISO(lastSun, -49), to: today };
+  if (period === 'month') {
+    const d = new Date();
+    return { from: isoOf(new Date(d.getFullYear(), d.getMonth(), 1)), to: today };
+  }
+  if (period === 'all') return { from: '', to: '' };
+  return { from: addDaysISO(lastSun, -21), to: today };
+}
+// 통계는 한 번에 조회하되, ‘이번 달’처럼 짧은 기간을 골라도 연속 결석(최근 4주 기준)을 볼 수 있게 최소 최근 4주는 함께 가져온다.
+function attQueryWindow(period) {
+  const r = attPeriodRange(period);
+  if (period === 'all') return { from: '', to: '' };
+  const streakFrom = addDaysISO(lastSundayISO(), -21);
+  return { from: (r.from && r.from < streakFrom) ? r.from : streakFrom, to: r.to };
+}
+async function loadAttRange() {
+  const q = attQueryWindow(state.attendancePeriod);
+  try {
+    state.attRangeRows = await state.store.listAttendanceRange(q.from, q.to);
+  } catch (err) {
+    state.attRangeRows = [];
+    toast('출석 통계를 불러오지 못했어요: ' + friendly(err), 'error');
+  }
+}
+
+function attStatsModel() {
+  const period = ATT_PERIODS.some((p) => p.id === state.attendancePeriod) ? state.attendancePeriod : '4w';
+  const range = attPeriodRange(period);
+  const ms = approvedMembers();
+  const idSet = new Set(ms.map((m) => m.id));
+  const rowsAll = (state.attRangeRows || []).filter((r) => r && r.service_date && idSet.has(r.member_id));
+  const inRange = rowsAll.filter((r) => (!range.from || r.service_date >= range.from) && (!range.to || r.service_date <= range.to));
+
+  const statusMap = {};   // 날짜 → { memberId: status }
+  const memberRec = {};   // memberId → { 날짜: status } (기간 내)
+  const allRec = {};      // memberId → { 날짜: status } (조회 범위 전체 — 연속 결석 계산용)
+  inRange.forEach((r) => {
+    if (!statusMap[r.service_date]) statusMap[r.service_date] = {};
+    statusMap[r.service_date][r.member_id] = r.status;
+    if (!memberRec[r.member_id]) memberRec[r.member_id] = {};
+    memberRec[r.member_id][r.service_date] = r.status;
+  });
+  rowsAll.forEach((r) => {
+    if (!allRec[r.member_id]) allRec[r.member_id] = {};
+    allRec[r.member_id][r.service_date] = r.status;
+  });
+
+  const dates = Object.keys(statusMap).sort(); // 오래된 주일 → 최신 주일
+  const total = ms.length;
+
+  const weeks = dates.map((date) => {
+    const st = statusMap[date] || {};
+    let present = 0, absent = 0;
+    ms.forEach((m) => { if (st[m.id] === 'present') present += 1; else if (st[m.id] === 'absent') absent += 1; });
+    const raw = total ? (present / total) * 100 : 0;
+    return { date, present, absent, unchecked: Math.max(0, total - present - absent), total, raw, pct: Math.round(raw) };
+  });
+
+  const avgRaw = weeks.length ? weeks.reduce((a, w) => a + w.raw, 0) / weeks.length : 0;
+  const totalPresent = weeks.reduce((a, w) => a + w.present, 0);
+  const totalSlots = weeks.length * total;
+
+  // 부서별 기간 평균: 부서 기록이 있는 주일마다의 출석률(출석 ÷ 해당 부서 재적)을 평균
+  const depts = departments().filter((dp) => ms.some((m) => m.department === dp));
+  const deptStats = depts.map((dp) => {
+    const list = ms.filter((m) => m.department === dp);
+    const deptDates = dates.filter((d) => list.some((m) => statusMap[d] && statusMap[d][m.id]));
+    const sum = deptDates.reduce((acc, d) => {
+      const p = list.filter((m) => statusMap[d][m.id] === 'present').length;
+      return acc + (list.length ? (p / list.length) * 100 : 0);
+    }, 0);
+    const raw = deptDates.length ? sum / deptDates.length : 0;
+    return { dp, total: list.length, weeks: deptDates.length, raw, pct: Math.round(raw) };
+  }).sort((a, b) => b.raw - a.raw || departments().indexOf(a.dp) - departments().indexOf(b.dp));
+
+  const people = ms.map((m) => {
+    const rec = memberRec[m.id] || {};
+    let present = 0, absent = 0;
+    dates.forEach((d) => { if (rec[d] === 'present') present += 1; else if (rec[d] === 'absent') absent += 1; });
+    const unchecked = Math.max(0, dates.length - present - absent);
+    const raw = dates.length ? present / dates.length : 0;
+    const recAll = allRec[m.id] || {};
+    const desc = Object.keys(recAll).sort().reverse();
+    let streak = 0;
+    let lastPresent = '';
+    desc.forEach((d) => { if (!lastPresent && recAll[d] === 'present') lastPresent = d; });
+    for (const d of desc) { if (recAll[d] === 'absent') streak += 1; else break; }
+    return { m, present, absent, unchecked, raw, pct: Math.round(raw * 100), hasRec: present + absent > 0, streak, lastPresent };
+  });
+  const need = people.filter((p) => p.streak >= 2)
+    .sort((a, b) => b.streak - a.streak || departments().indexOf(a.m.department) - departments().indexOf(b.m.department) || String(a.m.name).localeCompare(String(b.m.name), 'ko'));
+
+  return { period, range, dates, weeks, avgRaw, avgPct: Math.round(avgRaw), totalPresent, totalSlots, total, deptStats, people, need };
+}
+
+function attDateShort(iso) {
+  const d = parseISO(iso);
+  return `${d.getMonth() + 1}.${pad2(d.getDate())}`;
+}
+function attDateWeekday(iso) {
+  const d = parseISO(iso);
+  return WEEKDAYS[d.getDay()];
+}
+
+function attSegHtml() {
+  const v = state.attendanceView === 'stats' ? 'stats' : 'check';
+  const seg = (id, ic, label) => `<button type="button" role="tab" id="att-tab-${id}" class="att-seg-btn${v === id ? ' on' : ''}" data-action="att-view" data-view="${id}" aria-selected="${v === id}">${icon(ic)}<span>${label}</span></button>`;
+  return `<div class="att-seg" role="tablist" aria-label="주일 출석 화면 전환">${seg('check', 'check-square', '출석 체크')}${seg('stats', 'chart', '출석 통계')}</div>`;
+}
+
+function attStatsHtml() {
+  const model = attStatsModel();
+  const period = model.period;
+  const range = model.range;
+  const periodBtns = ATT_PERIODS.map((p) => `<button type="button" class="att-period-btn${period === p.id ? ' on' : ''}" data-action="att-period" data-period="${p.id}" aria-pressed="${period === p.id}">${p.label}</button>`).join('');
+  const rangeText = model.dates.length
+    ? ((range.from && range.to)
+      ? `${fmtDot(range.from)} ~ ${fmtDot(range.to)}`
+      : `${fmtDot(model.dates[0])} ~ ${fmtDot(model.dates[model.dates.length - 1])}`)
+    : '기록 없음';
+  const periodBar = `<div class="att-stats-filter card-lite">
+    <div class="att-periods" role="group" aria-label="통계 기간 선택">${periodBtns}</div>
+    <span class="att-range-text" id="att-range-text">${esc(rangeText)} · 기록 있는 주일 <b>${model.dates.length}</b>회</span>
+  </div>`;
+
+  if (model.dates.length === 0) {
+    return `${periodBar}
+    <div class="empty card-lite">
+      <div class="empty-ic">${icon('chart')}</div>
+      <h2>선택한 기간에 출석 기록이 없어요</h2>
+      <p>‘출석 체크’에서 예배 날짜와 부서의 출석을 기록하면 여기에 주일별 추이와 성도별 현황이 나타나요.</p>
+      <button type="button" class="btn btn-primary" data-action="att-view" data-view="check">${icon('check-square')}출석 체크하러 가기</button>
+    </div>`;
+  }
+
+  const hero = `<div class="att-total att-stats-hero" id="att-stats-summary">
+    <span class="att-total-num">${model.avgPct}<small>% 평균 출석률</small></span>
+    <span class="att-total-meta">주일 <b>${model.dates.length}</b>회<span class="dot">·</span>출석 <b>${model.totalPresent}</b> / ${model.totalSlots}명<span class="dot">·</span>심방 필요 <b>${model.need.length}</b>명</span>
+  </div>`;
+
+  const weekRows = model.weeks.map((w) => {
+    const d = parseISO(w.date);
+    const aria = `${d.getMonth() + 1}월 ${d.getDate()}일 주일 출석률 ${w.pct}%, 출석 ${w.present}명, 재적 ${w.total}명`;
+    return `<div class="att-week-row" data-week="${esc(w.date)}">
+      <div class="att-week-top">
+        <span class="att-week-date">${esc(attDateShort(w.date))} <small>(${esc(attDateWeekday(w.date))})</small></span>
+        <span class="att-week-num"><b>${w.present}</b> / ${w.total}명 <span class="dot">·</span> <b>${w.pct}%</b></span>
+      </div>
+      <div class="att-week-bar" role="img" aria-label="${esc(aria)}"><i style="width:${Math.max(0, Math.min(100, w.pct))}%"></i></div>
+      <span class="att-week-extra">결석 ${w.absent} · 미체크 ${w.unchecked}</span>
+    </div>`;
+  }).join('');
+  const weekSection = `<section class="card att-stats-card" aria-labelledby="att-week-title">
+    <h2 class="sec-title" id="att-week-title">${icon('chart')}주일별 출석 추이</h2>
+    <p class="sec-desc">기록이 있는 주일을 오래된 날부터 차례로 비교해요.</p>
+    <div class="att-weeks" id="att-weeks">${weekRows}</div>
+    <p class="att-note">출석률 = 출석 인원 ÷ 재적 인원 (재적은 현재 승인된 교인 기준 · 미체크 포함)</p>
+  </section>`;
+
+  const deptRows = model.deptStats.map((d) => {
+    const noRec = d.weeks === 0;
+    const label = noRec ? `${d.dp} 평균 출석률 기록 없음` : `${d.dp} 평균 출석률 ${d.pct}%`;
+    return `<div class="att-avg-row" data-dept="${esc(d.dp)}">
+      <div class="att-avg-top">
+        <span class="att-avg-dept">${esc(d.dp)} <small>${d.total}명</small></span>
+        <span class="att-avg-pct">${noRec ? '기록 없음' : `${d.pct}%`}</span>
+      </div>
+      <div class="att-avg-bar" role="img" aria-label="${esc(label)}"><i style="width:${noRec ? 0 : Math.max(0, Math.min(100, d.pct))}%"></i></div>
+    </div>`;
+  }).join('');
+  const deptSection = `<section class="card att-stats-card" aria-labelledby="att-avg-title">
+    <h2 class="sec-title" id="att-avg-title">${icon('users')}부서별 기간 평균 출석률</h2>
+    <p class="sec-desc">선택한 기간 동안 각 부서의 주일별 출석률 평균이에요.</p>
+    <div class="att-avg-list" id="att-dept-avg">${deptRows}</div>
+  </section>`;
+
+  const needRows = model.need.map((p) => `<button type="button" class="att-need-row" data-action="admin-open" data-id="${esc(p.m.id)}" aria-label="${esc(p.m.name)} ${esc(p.m.department)}, ${p.streak}주 연속 결석 — 교적 상세 보기">
+      <div class="avatar sm">${avatarInner(p.m)}</div>
+      <div class="att-need-main">
+        <div class="att-need-name">${esc(p.m.name)} <span class="badge dept">${esc(p.m.department)}</span></div>
+        <div class="att-need-sub">${p.streak}주 연속 결석${p.lastPresent ? ` · 마지막 출석 ${fmtDot(p.lastPresent)}` : ' · 최근 출석 기록 없음'}</div>
+      </div>
+      <span class="att-need-badge">${icon('alert')}심방 필요</span>
+      ${icon('chevron-right', 'att-need-go')}
+    </button>`).join('');
+  const needSection = `<section class="card att-stats-card att-need-card" aria-labelledby="att-need-title">
+    <h2 class="sec-title" id="att-need-title">${icon('heart')}심방 필요 <span class="count-badge">${model.need.length}</span></h2>
+    <p class="sec-desc">최근 기록 기준 <b>2주 이상 연속 결석</b>한 성도예요. 이름을 누르면 교적 상세에서 전화·문자·심방 기록으로 이어져요.</p>
+    ${model.need.length ? `<div class="att-need-list" id="att-need-list">${needRows}</div>` : `<p class="empty-note">2주 이상 연속 결석한 성도가 없어요.</p>`}
+  </section>`;
+
+  const depts = ['전체'].concat(attendanceDepts());
+  if (state.attStatsDept !== '전체' && !depts.includes(state.attStatsDept)) state.attStatsDept = '전체';
+  if (!['rate-asc', 'rate-desc', 'absent-desc', 'name'].includes(state.attStatsSort)) state.attStatsSort = 'rate-asc';
+  const sortOpt = (v, label) => `<option value="${v}"${state.attStatsSort === v ? ' selected' : ''}>${label}</option>`;
+  const peopleSection = `<section class="card att-stats-card" aria-labelledby="att-people-title">
+    <h2 class="sec-title" id="att-people-title">${icon('user')}성도별 출석 현황</h2>
+    <p class="sec-desc">이름을 누르면 교적 상세(전화·문자·심방 기록)가 열려요. 출석률은 기간 내 기록 있는 주일 수 기준이에요.</p>
+    <div class="att-people-tools">
+      <div class="searchbox">${icon('search')}<input class="input" id="att-stats-q" type="search" placeholder="이름, 부서, 직분으로 찾기" value="${esc(state.attStatsQ)}" aria-label="성도 검색" autocomplete="off"></div>
+      <div class="att-people-row">
+        <label class="sr-only" for="att-stats-sort">정렬 기준</label>
+        <select class="select select-sm att-sort" id="att-stats-sort">${sortOpt('rate-asc', '출석률 낮은 순')}${sortOpt('rate-desc', '출석률 높은 순')}${sortOpt('absent-desc', '결석 많은 순')}${sortOpt('name', '이름순')}</select>
+        <span class="list-count" id="att-people-meta"></span>
+      </div>
+      <div class="chips" id="att-stats-chips" role="group" aria-label="부서 필터">
+        ${depts.map((dp) => `<button type="button" class="chip${state.attStatsDept === dp ? ' active' : ''}" data-action="att-stats-dept" data-dept="${esc(dp)}" aria-pressed="${state.attStatsDept === dp}">${esc(dp)}</button>`).join('')}
+      </div>
+    </div>
+    <div id="att-people" class="att-people"></div>
+  </section>`;
+
+  return `${periodBar}${hero}${weekSection}${deptSection}${needSection}${peopleSection}`;
+}
+
+function attPeopleFiltered(model) {
+  const q = String(state.attStatsQ || '').trim().toLowerCase();
+  const list = model.people.filter((p) => {
+    if (state.attStatsDept !== '전체' && p.m.department !== state.attStatsDept) return false;
+    if (!q) return true;
+    return [p.m.name, p.m.department, p.m.position].filter(Boolean).join(' ').toLowerCase().includes(q);
+  });
+  const cmpName = (a, b) => String(a.m.name).localeCompare(String(b.m.name), 'ko');
+  const cmpDept = (a, b) => departments().indexOf(a.m.department) - departments().indexOf(b.m.department);
+  const sort = state.attStatsSort;
+  if (sort === 'rate-desc') list.sort((a, b) => b.raw - a.raw || b.present - a.present || cmpDept(a, b) || cmpName(a, b));
+  else if (sort === 'absent-desc') list.sort((a, b) => b.absent - a.absent || a.raw - b.raw || cmpDept(a, b) || cmpName(a, b));
+  else if (sort === 'name') list.sort((a, b) => cmpDept(a, b) || cmpName(a, b));
+  else list.sort((a, b) => a.raw - b.raw || b.streak - a.streak || cmpDept(a, b) || cmpName(a, b));
+  return list;
+}
+
+function attPersonRow(p) {
+  const rateText = p.hasRec ? `${p.pct}%` : '—';
+  return `<button type="button" class="att-person" data-action="admin-open" data-id="${esc(p.m.id)}" aria-label="${esc(p.m.name)} ${esc(p.m.department)} 출석 현황 — 출석 ${p.present}회, 결석 ${p.absent}회, 출석률 ${p.hasRec ? p.pct + '%' : '기록 없음'}. 교적 상세 보기">
+    <div class="avatar sm">${avatarInner(p.m)}</div>
+    <div class="att-person-main">
+      <div class="att-person-name">${esc(p.m.name)}${p.streak >= 2 ? ` <span class="att-need-mini">${icon('alert')}심방 필요</span>` : ''}</div>
+      <div class="att-person-meta"><span class="badge dept">${esc(p.m.department)}</span><span class="att-person-count">출석 ${p.present} · 결석 ${p.absent}${p.unchecked ? ` · 미체크 ${p.unchecked}` : ''}</span></div>
+    </div>
+    <div class="att-person-rate">
+      <span class="att-person-pct">${rateText}</span>
+      <span class="att-person-bar" aria-hidden="true"><i style="width:${p.hasRec ? Math.max(0, Math.min(100, p.pct)) : 0}%"></i></span>
+    </div>
+    ${icon('chevron-right', 'att-person-go')}
+  </button>`;
+}
+
+function updateAttPeople() {
+  const listEl = document.getElementById('att-people');
+  if (!listEl) return;
+  const model = attStatsModel();
+  const items = attPeopleFiltered(model);
+  const meta = document.getElementById('att-people-meta');
+  if (meta) meta.textContent = `${items.length}명 보임`;
+  if (!items.length) {
+    listEl.innerHTML = `<p class="empty-note">조건에 맞는 성도가 없어요.</p>`;
+    return;
+  }
+  listEl.innerHTML = items.map(attPersonRow).join('');
+}
+
 function attendanceHtml() {
+  const view = state.attendanceView === 'stats' ? 'stats' : 'check';
   const depts = attendanceDepts();
   if (state.attendanceDept && depts.includes(state.attendanceDept) === false && depts.length) state.attendanceDept = depts[0];
-  return `
+  const head = `
   <div class="page-head">
     <div>
       <h1 class="page-title">주일 출석</h1>
-      <p class="page-sub">날짜와 부서를 고르고, 이름을 눌러 간편하게 출석을 체크해요.</p>
+      <p class="page-sub">${view === 'stats'
+        ? '주일별 출석 추이와 부서별 평균, 연속 결석한 성도를 한눈에 살펴봐요.'
+        : '날짜와 부서를 고르고, 이름을 눌러 간편하게 출석을 체크해요.'}</p>
     </div>
   </div>
+  ${attSegHtml()}`;
+  if (view === 'stats') return `${head}
+  <div id="att-panel-stats" role="tabpanel" aria-labelledby="att-tab-stats" class="att-panel">${attStatsHtml()}</div>`;
+  return `${head}
+  <div id="att-panel-check" role="tabpanel" aria-labelledby="att-tab-check" class="att-panel">
   <div class="att-date card-lite">
     <div class="att-date-main">
       <span class="att-date-ic">${icon('calendar')}</span>
@@ -1847,7 +2151,8 @@ function attendanceHtml() {
     </div>
     <div id="att-dept-list" class="att-list"></div>
     <p class="att-note">출석률 = 출석 인원 ÷ 재적 인원 (미체크 포함)</p>
-  </section>`}`;
+  </section>`}
+  </div>`;
 }
 
 function updateAttendanceUI() {
@@ -2292,7 +2597,10 @@ async function switchTab(tab) {
   if (state.tab === tab) { try { window.scrollTo({ top: 0 }); } catch (e) {} return; }
   state.tab = tab;
   if (tab === 'me') state.meDraft = state.myMember ? clone(state.myMember) : blankMember();
-  if (tab === 'attendance' && state.role === 'admin') await reloadAttendance();
+  if (tab === 'attendance' && state.role === 'admin') {
+    await reloadAttendance();
+    if (state.attendanceView === 'stats') await loadAttRange();
+  }
   if (tab === 'settings' && state.role === 'admin') {
     await reloadSettings();
     try { state.profiles = await state.store.listProfiles(); } catch (err) { /* ignore */ }
@@ -2345,6 +2653,12 @@ async function resetDemo() {
   state.setQ = '';
   state.attendanceDate = lastSundayISO();
   state.attendanceDept = '장년부';
+  state.attendanceView = 'check';
+  state.attendancePeriod = '4w';
+  state.attRangeRows = [];
+  state.attStatsQ = '';
+  state.attStatsDept = '전체';
+  state.attStatsSort = 'rate-asc';
   state.settings = null;
   state.profiles = [];
   state.deptDraft = null;
@@ -2564,6 +2878,29 @@ async function handleAction(target, ev) {
       state.attendanceDept = target.dataset.dept;
       updateAttendanceUI();
       break;
+    case 'att-view': {
+      const view = target.dataset.view === 'stats' ? 'stats' : 'check';
+      if (state.attendanceView === view) break;
+      state.attendanceView = view;
+      if (view === 'stats') await loadAttRange();
+      else await reloadAttendance();
+      renderView();
+      try { window.scrollTo({ top: 0 }); } catch (e) { /* ignore */ }
+      break;
+    }
+    case 'att-period': {
+      const period = target.dataset.period || '4w';
+      if (state.attendancePeriod === period) break;
+      state.attendancePeriod = period;
+      await loadAttRange();
+      renderView();
+      break;
+    }
+    case 'att-stats-dept':
+      state.attStatsDept = target.dataset.dept;
+      $$('#att-stats-chips .chip').forEach((c) => { const on = c.dataset.dept === state.attStatsDept; c.classList.toggle('active', on); c.setAttribute('aria-pressed', String(on)); });
+      updateAttPeople();
+      break;
     case 'att-status':
       await setAttStatus(target.dataset.id, target.dataset.status);
       break;
@@ -2626,6 +2963,7 @@ document.addEventListener('input', (e) => {
   else if (t.id === 'adm-q') { state.admQ = t.value; updateAdminList(); }
   else if (t.id === 'vis-q') { state.visQ = t.value; updateVisList(); }
   else if (t.id === 'set-pq') { state.setQ = t.value; updateSettingsProfileList(); }
+  else if (t.id === 'att-stats-q') { state.attStatsQ = t.value; updateAttPeople(); }
 });
 
 document.addEventListener('change', async (e) => {
@@ -2654,6 +2992,9 @@ document.addEventListener('change', async (e) => {
     state.attendanceDate = t.value;
     await reloadAttendance();
     renderView();
+  } else if (t.id === 'att-stats-sort') {
+    state.attStatsSort = t.value;
+    updateAttPeople();
   }
 });
 
