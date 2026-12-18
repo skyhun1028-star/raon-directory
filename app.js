@@ -1076,9 +1076,6 @@ function directoryHtml() {
         ? '성도들이 보는 화면 그대로예요. ‘교역자만 보기’ 항목은 <b>교인 관리</b>에서 볼 수 있어요.'
         : esc(churchSubtitle())}</p>
     </div>
-    <figure class="page-photo">
-      <img src="assets/church-sanctuary.jpg" alt="라온성은교회 예배당 내부" width="72" height="72" decoding="async">
-    </figure>
   </div>
   <div class="toolbar card-lite">
     <div class="searchbox">${icon('search')}<input class="input" id="dir-q" type="search" placeholder="이름, 부서, 직분, 기도제목으로 찾기" value="${esc(state.dirQ)}" aria-label="교인 검색" autocomplete="off"></div>

@@ -3,7 +3,7 @@
  * - 네트워크 우선(network-first): 항상 최신 파일을 받고, 오프라인일 때만 캐시를 씁니다.
  * - 화면 파일을 고칠 때는 아래 CACHE 이름의 버전을 올려 주세요.
  */
-const CACHE = 'raon-directory-v5';
+const CACHE = 'raon-directory-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -17,8 +17,7 @@ const ASSETS = [
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
   './assets/church-welcome.jpg',
-  './assets/church-sketch.jpg',
-  './assets/church-sanctuary.jpg'
+  './assets/church-sketch.jpg'
 ];
 
 self.addEventListener('install', (event) => {
