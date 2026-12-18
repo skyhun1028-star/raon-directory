@@ -21,7 +21,7 @@ const CFG = Object.assign({
 }, window.RAON_CONFIG || {});
 
 const POSITIONS = ['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사'];
-const DEPARTMENTS = ['유년부', '중고등부', '청년부', '장년부', '새가족'];
+const DEPARTMENTS = ['유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자'];
 const FAITH_OPTIONS = ['세례', '유아세례', '입교', '미완료'];
 const VISIT_TYPES = ['가정심방', '병원심방', '면담·상담', '새가족', '기타'];
 const VIS_FIELDS = [

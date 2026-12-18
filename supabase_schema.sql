@@ -135,7 +135,7 @@ create table if not exists public.members (
   position        text not null default '성도'
                   check (position in ('성도', '집사', '안수집사', '권사', '장로', '전도사', '목사')),
   department      text not null default '장년부'
-                  check (department in ('유년부', '중고등부', '청년부', '장년부', '새가족')),
+                  check (department in ('유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자')),
   phone           text,
   birth_date      date,
   birth_calendar  text not null default '양력' check (birth_calendar in ('양력', '음력')),
@@ -309,7 +309,7 @@ create table if not exists public.attendance (
   id           uuid primary key default gen_random_uuid(),
   service_date date not null,
   department   text not null
-               check (department in ('유년부', '중고등부', '청년부', '장년부', '새가족')),
+               check (department in ('유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자')),
   member_id    uuid not null references public.members(id) on delete cascade,
   status       text not null default 'present' check (status in ('present', 'absent')),
   recorded_by  uuid default auth.uid() references auth.users(id) on delete set null,

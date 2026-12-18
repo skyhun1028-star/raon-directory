@@ -20,7 +20,7 @@
 | `config.js` | **Supabase URL / Anon Key** 입력하는 곳 (비워 두면 데모 모드) |
 | `demo-data.js` | 데모 모드에서만 쓰는 샘플 교인 18명·심방 4건·출석 2주 |
 | `supabase_schema.sql` | 테이블 4개 + 뷰 1개 + RLS 정책 + 트리거 + 사진 저장소 |
-| `manifest.webmanifest`, `sw.js` | 홈 화면에 추가(PWA) · 오프라인 캐시 (캐시 이름 `raon-directory-v3`) |
+| `manifest.webmanifest`, `sw.js` | 홈 화면에 추가(PWA) · 오프라인 캐시 (캐시 이름 `raon-directory-v4`) |
 | `icons/` | 앱 아이콘 (192·512·apple-touch·favicon) — 실제 교회 외관 어반스케치 기반 |
 | `assets/` | 실제 교회 사진·어반스케치 최적화 이미지 — `church-welcome.jpg`(건물 외관, 로그인 배너·초대 안내) · `church-sanctuary.jpg`(예배당 내부, 교인 수첩 상단) · `church-sketch.jpg`(외관 어반스케치, 헤더·배너 배지) |
 
@@ -39,7 +39,7 @@ python3 -m http.server 8080
 
 - 상단 **미리보기 데모 모드** 바에서 `성도 화면` ↔ `교역자 화면`을 오가며 모든 기능을 체험할 수 있습니다.
 - 바꾼 내용은 이 브라우저의 `localStorage`에 저장되고, `처음으로`를 누르면 샘플이 초기화됩니다.
-- 데모 샘플: 성도 18명(승인 대기 1명 포함) · 심방 기록 4건 · 최근 두 주일 출석 기록
+- 데모 샘플: 성도 18명(승인 대기 1명 포함) · 심방 기록 4건 · 최근 두 주일 출석 기록 · 부서 8개(`유년부`·`중고등부`·`청년부`·`남전도회`·`여전도회`·`장년부`·`새가족`·`교역자`)
 - 성도 화면의 ‘나’는 **김은혜** 성도, 교역자 화면의 ‘나’는 **김남일 목사**로 설정되어 있습니다.
 
 ---
@@ -159,7 +159,7 @@ window.RAON_CONFIG = {
   단, Supabase 무료 프로젝트는 **7일 동안 요청이 없으면 일시정지**되니, 주 1회라도 앱을 열어 두세요(일시정지 시 대시보드에서 Restore).
 - **백업**: 주기적으로 Supabase **Table Editor → Export CSV** 또는 `pg_dump`로 백업을 받아 두세요.
 - **교인 명단 일괄 등록**: 기존 엑셀 명단이 생기면 CSV로 정리해 Table Editor에서 `members`에 Import 하거나, 교인 관리의 ‘새 교인 등록’으로 하나씩 넣을 수 있습니다. (필수 컬럼: `name`; 선택: `position`, `department`, `phone`, `birth_date`, `address`, `family`, `faith_status`, `registered_date`, `prayer_request`, `*_public`, `is_approved=true`)
-- **파일을 고쳤을 때**: `sw.js`의 `CACHE = 'raon-directory-v3'` 버전을 `v4`처럼 올리면 폰에 캐시된 옛 화면이 갱신됩니다.
+- **파일을 고쳤을 때**: `sw.js`의 `CACHE = 'raon-directory-v4'` 버전을 `v5`처럼 올리면 폰에 캐시된 옛 화면이 갱신됩니다.
 - **앱 색·문구**: `style.css`의 `:root` 색 변수와 `config.js`의 `CHURCH` 정보에서 바꿀 수 있습니다.
 
 ### 문제 해결

@@ -54,7 +54,7 @@
 
     var members = [
       member({
-        id: 'm01', user_id: 'demo-admin', name: '김남일', position: '목사', department: '장년부',
+        id: 'm01', user_id: 'demo-admin', name: '김남일', position: '목사', department: '교역자',
         phone: '010-555-0101', birth_date: '1969-03-12', address: '충남 천안시 서북구 성정동',
         family: '배우자 이정숙, 자녀 2명', faith_status: '세례', registered_date: '1998-04-05',
         prayer_request: '성도 한 사람 한 사람이 말씀 안에 뿌리내리고 이웃을 사랑하는 교회가 되도록'
@@ -67,34 +67,34 @@
         prayer_request: '남편의 목회와 아이들의 신앙을 위해 기도하고 있어요'
       }),
       member({
-        id: 'm03', name: '박정훈', position: '장로', department: '장년부',
+        id: 'm03', name: '박정훈', position: '장로', department: '남전도회',
         phone: '010-2200-1103', phone_public: true, birth_date: '1962-11-03',
         address: '충남 천안시 서북구 쌍용동', family: '배우자 최미경, 자녀 2명', family_public: true,
         faith_status: '세례', registered_date: '2001-03-11',
         prayer_request: '교회의 부흥과 다음 세대가 믿음 안에서 자라도록'
       }),
       member({
-        id: 'm04', name: '최미경', position: '권사', department: '장년부',
+        id: 'm04', name: '최미경', position: '권사', department: '여전도회',
         phone: '010-2200-1104', birth_date: '1965-01-26', address: '충남 천안시 서북구 쌍용동',
         family: '배우자 박정훈, 자녀 2명', faith_status: '세례', registered_date: '2003-05-18',
         prayer_request: '홀로 계신 어머니의 건강과 평안을 위해'
       }),
       member({
-        id: 'm05', name: '한상우', position: '안수집사', department: '장년부',
+        id: 'm05', name: '한상우', position: '안수집사', department: '남전도회',
         phone: '010-3300-1105', phone_public: true, birth_date: '1975-06-30',
         address: '충남 천안시 서북구 불당동', family: '배우자 오지혜, 딸 한지민', family_public: true,
         faith_status: '세례', registered_date: '2008-09-07',
         prayer_request: '허리 수술 후 회복이 순조롭고, 하루빨리 예배 자리로 돌아갈 수 있도록'
       }),
       member({
-        id: 'm06', name: '오지혜', position: '집사', department: '장년부',
+        id: 'm06', name: '오지혜', position: '집사', department: '여전도회',
         phone: '010-3300-1106', phone_public: true, birth_date: '1977-02-14',
         address: '충남 천안시 서북구 불당동', family: '남편 한상우, 딸 한지민',
         faith_status: '세례', registered_date: '2008-09-07',
         prayer_request: '가족 모두의 건강과 딸의 진로를 위해'
       }),
       member({
-        id: 'm07', name: '서민준', position: '전도사', department: '청년부',
+        id: 'm07', name: '서민준', position: '전도사', department: '교역자',
         phone: '010-4400-1107', phone_public: true, birth_date: '1994-09-15', birth_public: true,
         address: '충남 천안시 서북구 두정동', family: '부모님, 누나 1명',
         faith_status: '세례', registered_date: '2019-01-13',
@@ -215,13 +215,13 @@
       });
     }
     // 지난 주일 (가장 최근 주일)
-    mark(lastSun, 'm01', '장년부', 'present');
+    mark(lastSun, 'm01', '교역자', 'present');
     mark(lastSun, 'm02', '장년부', 'present');
-    mark(lastSun, 'm03', '장년부', 'present');
-    mark(lastSun, 'm04', '장년부', 'absent');
-    mark(lastSun, 'm05', '장년부', 'absent');
-    mark(lastSun, 'm06', '장년부', 'present');
-    mark(lastSun, 'm07', '청년부', 'present');
+    mark(lastSun, 'm03', '남전도회', 'present');
+    mark(lastSun, 'm04', '여전도회', 'absent');
+    mark(lastSun, 'm05', '남전도회', 'absent');
+    mark(lastSun, 'm06', '여전도회', 'present');
+    mark(lastSun, 'm07', '교역자', 'present');
     mark(lastSun, 'm08', '청년부', 'present');
     mark(lastSun, 'm09', '청년부', 'present');
     mark(lastSun, 'm10', '청년부', 'present');
@@ -233,13 +233,13 @@
     mark(lastSun, 'm16', '새가족', 'present');
     // m17 장민호는 일부러 체크하지 않음 (미체크 상태 시연)
     // 그 전 주일
-    mark(prevSun, 'm01', '장년부', 'present');
+    mark(prevSun, 'm01', '교역자', 'present');
     mark(prevSun, 'm02', '장년부', 'present');
-    mark(prevSun, 'm03', '장년부', 'present');
-    mark(prevSun, 'm04', '장년부', 'present');
-    mark(prevSun, 'm05', '장년부', 'absent');
-    mark(prevSun, 'm06', '장년부', 'present');
-    mark(prevSun, 'm07', '청년부', 'present');
+    mark(prevSun, 'm03', '남전도회', 'present');
+    mark(prevSun, 'm04', '여전도회', 'present');
+    mark(prevSun, 'm05', '남전도회', 'absent');
+    mark(prevSun, 'm06', '여전도회', 'present');
+    mark(prevSun, 'm07', '교역자', 'present');
     mark(prevSun, 'm08', '청년부', 'absent');
     mark(prevSun, 'm09', '청년부', 'present');
     mark(prevSun, 'm10', '청년부', 'present');
