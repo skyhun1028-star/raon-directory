@@ -1,0 +1,185 @@
+# ⛪ 라온성은교회 교적부 (웹앱)
+
+목사님·교역자와 성도가 폰/PC 브라우저에서 함께 쓰는 **교회 교인 교적부**입니다.
+성도는 내 정보와 기도제목을 직접 입력하고 항목마다 공개 범위를 고르며,
+교역자(관리자)는 교인 관리·승인, 심방 기록, 주일 출석 체크를 한곳에서 합니다.
+
+- **정적 웹앱** (HTML/CSS/JS, 빌드 없음) → GitHub Pages 무료 호스팅
+- **Supabase** (Auth + PostgreSQL + RLS) 연결 시 실제 클라우드 DB로 동작
+- Supabase를 아직 연결하지 않아도 **미리보기 데모 모드**(localStorage + 샘플 데이터)로 모든 기능을 바로 체험
+
+---
+
+## 1. 폴더 구성
+
+| 파일 | 설명 |
+|---|---|
+| `index.html` | 앱 껍데기 (앱 아이콘·PWA 메타 포함) |
+| `style.css` | 크림·로즈·네이비 테마, 모바일 우선 반응형 |
+| `app.js` | 앱 전체 로직 (데모 저장소 · Supabase 저장소 · 화면 · 폼) |
+| `config.js` | **Supabase URL / Anon Key** 입력하는 곳 (비워 두면 데모 모드) |
+| `demo-data.js` | 데모 모드에서만 쓰는 샘플 교인 18명·심방 4건·출석 2주 |
+| `supabase_schema.sql` | 테이블 4개 + 뷰 1개 + RLS 정책 + 트리거 + 사진 저장소 |
+| `manifest.webmanifest`, `sw.js` | 홈 화면에 추가(PWA) · 오프라인 캐시 (캐시 이름 `raon-directory-v3`) |
+| `icons/` | 앱 아이콘 (192·512·apple-touch·favicon) — 실제 교회 외관 어반스케치 기반 |
+| `assets/` | 실제 교회 사진·어반스케치 최적화 이미지 — `church-welcome.jpg`(건물 외관, 로그인 배너·초대 안내) · `church-sanctuary.jpg`(예배당 내부, 교인 수첩 상단) · `church-sketch.jpg`(외관 어반스케치, 헤더·배너 배지) |
+
+---
+
+## 2. 바로 미리보기 (데모 모드)
+
+`config.js`의 `SUPABASE_URL`·`SUPABASE_ANON_KEY`가 비어 있으면 자동으로 데모 모드로 열립니다.
+(브라우저 `file://`로 직접 열면 모듈 스크립트가 막히므로, 간단한 정적 서버로 여세요.)
+
+```bash
+# 이 폴더에서
+python3 -m http.server 8080
+# → 브라우저에서 http://localhost:8080
+```
+
+- 상단 **미리보기 데모 모드** 바에서 `성도 화면` ↔ `교역자 화면`을 오가며 모든 기능을 체험할 수 있습니다.
+- 바꾼 내용은 이 브라우저의 `localStorage`에 저장되고, `처음으로`를 누르면 샘플이 초기화됩니다.
+- 데모 샘플: 성도 18명(승인 대기 1명 포함) · 심방 기록 4건 · 최근 두 주일 출석 기록
+- 성도 화면의 ‘나’는 **김은혜** 성도, 교역자 화면의 ‘나’는 **김남일 목사**로 설정되어 있습니다.
+
+---
+
+## 3. 실제 서비스 연결 (Supabase + GitHub Pages, 모두 무료)
+
+### 3-1. Supabase 프로젝트 만들기
+1. <https://supabase.com> 가입 → **New project**
+2. 이름(예: `raon-directory`), 비밀번호(DB 비밀번호, 따로 보관), 지역은 가까운 곳(예: Tokyo / Seoul) 선택
+3. 프로젝트가 준비되면 왼쪽 **SQL Editor** → **New query**
+
+### 3-2. 스키마 실행
+`supabase_schema.sql` 전체를 복사해 붙여넣고 **Run** 하세요. (여러 번 실행해도 안전합니다.)
+- 테이블 `profiles`, `members`, `visitations`, `attendance`
+- 교인 수첩용 뷰 `member_directory` (비공개 항목 자동 가림)
+- 모든 테이블 **RLS(행 수준 보안)** 정책, 트리거, 사진 저장소 버킷 `member-photos`
+
+### 3-3. config.js 채우기
+Supabase **Project Settings → API** 에서 복사:
+
+```js
+// config.js
+window.RAON_CONFIG = {
+  SUPABASE_URL: 'https://xxxxxxxxxxxx.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIs...(anon / public key)',
+  ...
+};
+```
+- `anon` 키는 공개되어도 안전한 키입니다(권한은 DB의 RLS가 강제).
+- **`service_role` 키는 절대 넣지 마세요.**
+
+### 3-4. 로그인(Authentication) 설정
+- Supabase **Authentication → Providers → Email** 활성화(기본 켜짐).
+- **Confirm email**: 교인들이 이메일 인증을 거치게 하려면 켜고(권장), 교회 내부에서 바로 쓰려면 끌 수 있습니다.
+- **Authentication → URL Configuration**
+  - `Site URL`: 배포 주소 (예: `https://skyhun1028-star.github.io/raon-directory/`)
+  - `Redirect URLs`: 같은 주소 + `**` (비밀번호 재설정·가입 확인 링크용)
+
+### 3-5. GitHub Pages 배포
+1. GitHub에 새 저장소(예: `raon-directory`, Public)를 만들고 이 폴더의 파일을 올립니다.
+   ```bash
+   git init && git add . && git commit -m "feat: 라온성은교회 교적부"
+   git branch -M main
+   git remote add origin https://github.com/<계정>/raon-directory.git
+   git push -u origin main
+   ```
+2. 저장소 **Settings → Pages → Build and deployment**: Source `Deploy from a branch`, Branch `main` / `/ (root)` → Save
+3. 몇 분 뒤 `https://<계정>.github.io/raon-directory/` 로 열립니다.
+   (기존 `skyhun1028-star.github.io` 저장소의 `raon-directory/` 폴더로 올려도 됩니다.)
+
+### 3-6. 첫 관리자(교역자) 지정
+1. 사이트에서 **회원가입**으로 교역자 계정을 먼저 만듭니다. (가입 직후에는 일반 교인 권한)
+2. Supabase **SQL Editor** 에서 아래를 실행하면 그 계정이 교역자가 됩니다.
+   ```sql
+   update public.profiles set role = 'admin' where email = '담임목사님_이메일@example.com';
+   ```
+3. 다시 로그인하면 상단에 **교역자** 표시와 함께 `교인 관리 · 심방 기록 · 주일 출석` 탭이 보입니다.
+4. 추가 교역자도 같은 방법으로 지정할 수 있습니다.
+
+### 3-7. (선택) 사진 저장소
+`supabase_schema.sql`이 Storage 버킷 `member-photos`(공개 읽기)와 정책을 자동으로 만듭니다.
+만약 Storage 정책 생성 권한 오류가 나면 **Storage → New bucket** 에서 이름 `member-photos`, **Public** 으로 직접 만드세요.
+사진 저장소가 없어도 앱은 사진을 작은 이미지 데이터로 대신 저장합니다.
+
+---
+
+## 4. 기능 안내
+
+### 성도(교인) 화면
+| 탭 | 내용 |
+|---|---|
+| **교인 수첩** | 다른 성도가 ‘전체 교인 공개’로 허용한 항목만 카드로 표시. 이름·부서·직분·기도제목 검색, 부서별 필터. 카드를 누르면 상세 카드(공개 항목만)와 **전화·문자·번호 복사** 버튼(연락처가 공개된 성도만) |
+| **내 교적** | 이름·직분·부서·연락처·생년월일(양력/음력)·주소·가족관계·프로필 사진·세례/입교·등록일·기도제목 입력·수정. **항목마다 `전체 교인 공개` / `교역자만 보기` 스위치** |
+
+- 처음 가입하면 ‘내 교적’에서 정보를 입력하고, 저장하면 **교역자 승인 대기** 상태가 됩니다.
+  승인되면 교인 수첩에 내 카드가 나타납니다.
+- ‘내 교적’의 안내 문구: *‘교역자만 보기’로 고른 항목은 다른 성도에게 보이지 않아요. 다만 목사님·교역자(관리자)는 심방과 돌봄을 위해 비공개 항목도 열람할 수 있어요.*
+
+### 교역자(관리자) 화면
+| 탭 | 내용 |
+|---|---|
+| **교인 수첩** | 성도들이 보는 교인 수첩 화면을 그대로 미리 보기 |
+| **교인 관리** | 전체 교적(비공개 항목 포함) 열람, 부서·직분 필터·검색, **승인 대기** 목록에서 원터치 승인, **새 교인 직접 등록**, 수정, 삭제. 각 항목에 공개/비공개 표시. 상세 모달에서 **전화·문자·번호 복사** 버튼(연락처가 등록된 성도, 비공개 연락처도 교역자는 연락 가능) |
+| **심방 기록** | 날짜·심방자·대상 성도·유형(가정/병원/면담·상담/새가족/기타)·심방 내용·후속 기도제목 기록·수정·삭제. **철저히 교역자 전용** |
+| **주일 출석** | 날짜(기본: 가장 최근 주일)와 부서를 고르면 부서별 인원·출석률 요약. 이름 옆 **출석 / 결석** 버튼 원터치 체크, **전원 출석** 버튼, 미체크 포함 출석률 자동 계산 |
+| **내 교적** | 교역자 본인의 교적 |
+
+### 홈 화면에 추가 (폰 앱처럼)
+- **iPhone(Safari)**: 공유 버튼 → *홈 화면에 추가*
+- **Android(Chrome)**: 메뉴 → *홈 화면에 추가* / *앱 설치*
+
+---
+
+## 5. 보안 · 개인정보 보호 설계 (DB 레벨에서 강제)
+
+| 대상 | 일반 성도(`authenticated`, role=member) | 교역자(`profiles.role='admin'`) | 비로그인(`anon`) |
+|---|---|---|---|
+| `profiles` | 자기 프로필만 읽기, 이름만 수정 (권한 승격 불가) | 전체 | 차단 |
+| `members` 테이블 | **자기 행만** 읽기/쓰기. `is_approved`·`user_id`는 트리거가 보호 | 전체 읽기/쓰기/삭제, 등록·승인 | 차단 |
+| `member_directory` 뷰 | 승인된 교인의 **공개 항목만** (비공개 항목은 NULL로 가림) | 동일 (전체는 `members`에서) | 차단 |
+| `visitations` | 접근 불가 (0행 · 쓰기 거부) | 전체 | 차단 |
+| `attendance` | 접근 불가 (0행 · 쓰기 거부) | 전체 | 차단 |
+| Storage `member-photos` | 자기 폴더(`<uid>/…`)에만 업로드 | 전체 | 읽기는 공개 URL만 |
+
+- **신규 성도 자기 등록**은 `is_approved = false`로만 넣을 수 있고, 승인 전에는 교인 수첩에 보이지 않습니다.
+- 교인 수첩 뷰(`member_directory`)는 `security_barrier` 뷰로, **뷰 정의를 바꾸지 않는 한** 다른 성도의 비공개 값을 어떤 요청으로도 꺼낼 수 없습니다.
+- `supabase_schema.sql`의 `profiles_guard`·`members_guard` 트리거는 일반 성도가 스스로 승인 상태나 권한을 바꾸지 못하게 막습니다. (SQL Editor처럼 로그인 사용자가 없는 컨텍스트에서는 그대로 허용)
+- 프로필 사진 버킷은 공개 읽기 버킷입니다(사진 주소를 아는 사람은 볼 수 있음). 사진을 비공개로 표시(`교역자만 보기`)하면 교인 수첩·뷰에서는 주소가 가려집니다.
+
+> ⚠️ **주의**: 이 앱은 교회 내부용입니다. Supabase의 `service_role` 키나 DB 비밀번호는 `config.js`·저장소에 절대 올리지 마세요.
+
+---
+
+## 6. 운영 메모
+
+- **비용**: Supabase 무료 플랜(DB 500MB · 인증 MAU 5만 · Storage 1GB)과 GitHub Pages 무료 범위 안에서 교회 규모(수백 명)는 충분합니다.
+  단, Supabase 무료 프로젝트는 **7일 동안 요청이 없으면 일시정지**되니, 주 1회라도 앱을 열어 두세요(일시정지 시 대시보드에서 Restore).
+- **백업**: 주기적으로 Supabase **Table Editor → Export CSV** 또는 `pg_dump`로 백업을 받아 두세요.
+- **교인 명단 일괄 등록**: 기존 엑셀 명단이 생기면 CSV로 정리해 Table Editor에서 `members`에 Import 하거나, 교인 관리의 ‘새 교인 등록’으로 하나씩 넣을 수 있습니다. (필수 컬럼: `name`; 선택: `position`, `department`, `phone`, `birth_date`, `address`, `family`, `faith_status`, `registered_date`, `prayer_request`, `*_public`, `is_approved=true`)
+- **파일을 고쳤을 때**: `sw.js`의 `CACHE = 'raon-directory-v3'` 버전을 `v4`처럼 올리면 폰에 캐시된 옛 화면이 갱신됩니다.
+- **앱 색·문구**: `style.css`의 `:root` 색 변수와 `config.js`의 `CHURCH` 정보에서 바꿀 수 있습니다.
+
+### 문제 해결
+| 증상 | 확인할 것 |
+|---|---|
+| 로그인 후 “이메일 인증을 먼저 완료해 주세요” | 받은편지함 인증 메일 클릭, 또는 Supabase Authentication에서 Confirm email 끄기 |
+| 로그인했는데 교역자 메뉴가 없음 | 3-6의 `update public.profiles set role='admin' …` 실행 여부 |
+| 사진이 안 올라감 | Storage에 `member-photos` 버킷이 Public으로 있는지 (없어도 데이터로 대신 저장됨) |
+| GitHub Pages에서 404 | 저장소 이름·경로와 Pages 설정(main / root) 확인 |
+| 데이터가 안 보임 | Supabase Project Settings의 URL·anon key가 `config.js`와 같은지, URL Configuration의 Site URL 확인 |
+
+---
+
+## 7. 검수 기록
+
+제작 시 로컬 정적 서버 + headless Chromium(Playwright)으로 모바일 390×844 · 데스크톱 1440×900 화면을 실제로 조작·촬영해 검수했습니다.
+스크린샷: `../raon_directory_review/screenshots/`
+
+- 콘솔 에러 0건, 페이지 에러 0건, 가로 넘침(overflow) 0건
+- axe-core 접근성 점검(모바일·데스크톱 × 5개 화면): 위반 0건
+- PostgreSQL 17에 `supabase_schema.sql`을 실제 실행해 RLS·트리거·뷰 마스킹·Storage 정책 55개 항목 검증 통과
+- 전화·문자·번호 복사 버튼 세트 34/34 항목 검증 통과(`tel:`/`sms:` 숫자 링크, 48px 터치 영역, 클립보드 복사 + 토스트, execCommand 폴백, 접근성 위반 0)
+- **실제 교회 사진·어반스케치 반영(2026-12-19)**: 로그인/회원가입 상단 환영 배너(실제 건물 사진), 헤더 로고 배지·PWA 아이콘(어반스케치), 교인 수첩 상단 예배당 썸네일, 초대 안내 모달 교회 건물 사진 배너. 이미지 로드 실패 0건(404 없음), 콘솔·페이지 에러 0건, 가로 넘침 0건, axe-core 위반 0건(로그인·회원가입·비밀번호 재설정·교인 수첩·초대 안내 모달, 모바일·데스크톱), 대비 4.5:1 이상 — 상세는 `../raon_directory_review/VERIFICATION.md` 6절.
