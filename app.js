@@ -20,8 +20,14 @@ const CFG = Object.assign({
   }
 }, window.RAON_CONFIG || {});
 
-const POSITIONS = ['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사'];
-const DEPARTMENTS = ['유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자'];
+// 교회 설정(church_settings) 기본값 — 관리자 ‘설정’ 탭에서 바꾸면 DB·데모 저장소에 저장된다.
+const DEFAULT_SETTINGS = {
+  church_name: '라온성은교회',
+  subtitle: '우리 교회 교인들의 따뜻한 교적부',
+  invite_message: '우리 교회 교적부가 열렸어요! 아래 주소로 들어가 회원가입한 뒤 ‘내 교적’에 정보를 입력해 주세요. 교역자 승인 후 교인 수첩에 보여요.',
+  departments: ['유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자'],
+  positions: ['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사']
+};
 const FAITH_OPTIONS = ['세례', '유아세례', '입교', '미완료'];
 const VISIT_TYPES = ['가정심방', '병원심방', '면담·상담', '새가족', '기타'];
 const VIS_FIELDS = [
@@ -45,7 +51,8 @@ const ADMIN_NAV = [
   { id: 'members', label: '교인 관리', short: '교인', icon: 'users' },
   { id: 'visitations', label: '심방 기록', short: '심방', icon: 'heart' },
   { id: 'attendance', label: '주일 출석', short: '출석', icon: 'check-square' },
-  { id: 'me', label: '내 교적', short: '내 교적', icon: 'user' }
+  { id: 'me', label: '내 교적', short: '내 교적', icon: 'user' },
+  { id: 'settings', label: '설정', short: '설정', icon: 'settings' }
 ];
 
 /* ------------------------------------------------------------------ 아이콘 */
@@ -77,7 +84,11 @@ const ICONS = {
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  'arrow-up': '<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>',
+  'arrow-down': '<path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>'
 };
 
 function icon(name, cls = '') {
@@ -123,8 +134,12 @@ function initialOf(name) {
   return n ? n.slice(0, 1) : '?';
 }
 function blankMember() {
+  const ps = positions();
+  const ds = departments();
   return {
-    id: null, user_id: null, name: '', position: '성도', department: '장년부',
+    id: null, user_id: null, name: '',
+    position: ps.includes('성도') ? '성도' : ps[0],
+    department: ds.includes('장년부') ? '장년부' : ds[0],
     phone: '', birth_date: '', birth_calendar: '양력', address: '', family: '',
     photo_url: null, faith_status: '', registered_date: '', prayer_request: '',
     phone_public: false, birth_public: false, address_public: false, family_public: false,
@@ -135,6 +150,33 @@ function isSupabaseConfigured() {
   const u = String(CFG.SUPABASE_URL || '').trim();
   const k = String(CFG.SUPABASE_ANON_KEY || '').trim();
   return /^https?:\/\//.test(u) && k.length > 20;
+}
+
+/* ------------------------------------------------------------------ 교회 설정 */
+function normalizeSettings(raw) {
+  const s = Object.assign({}, DEFAULT_SETTINGS, raw || {});
+  if (!Array.isArray(s.departments) || s.departments.length === 0) s.departments = DEFAULT_SETTINGS.departments.slice();
+  if (!Array.isArray(s.positions) || s.positions.length === 0) s.positions = DEFAULT_SETTINGS.positions.slice();
+  s.departments = s.departments.map((x) => String(x));
+  s.positions = s.positions.map((x) => String(x));
+  s.church_name = String(s.church_name || '').trim() || DEFAULT_SETTINGS.church_name;
+  s.subtitle = String(s.subtitle || '').trim() || CFG.CHURCH.name + ' 교적부';
+  s.invite_message = String(s.invite_message || '').trim() || DEFAULT_SETTINGS.invite_message;
+  return s;
+}
+function departments() {
+  const list = state.settings && Array.isArray(state.settings.departments) ? state.settings.departments : null;
+  return list && list.length ? list : DEFAULT_SETTINGS.departments;
+}
+function positions() {
+  const list = state.settings && Array.isArray(state.settings.positions) ? state.settings.positions : null;
+  return list && list.length ? list : DEFAULT_SETTINGS.positions;
+}
+function churchName() { return (state.settings && state.settings.church_name) || CFG.CHURCH.name; }
+function churchSubtitle() { return (state.settings && state.settings.subtitle) || DEFAULT_SETTINGS.subtitle; }
+function inviteMessage() { return (state.settings && state.settings.invite_message) || DEFAULT_SETTINGS.invite_message; }
+function applyDocumentTitle() {
+  try { document.title = `${churchName()} 교적부`; } catch (e) { /* ignore */ }
 }
 
 function friendly(err) {
@@ -149,6 +191,8 @@ function friendly(err) {
     [/JWT expired|not authenticated|Auth session missing|로그인이 만료/i, '로그인이 만료되었어요. 다시 로그인해 주세요.'],
     [/duplicate key|members_user_id_key/i, '이미 내 교적이 있어요. 화면을 새로고침해 주세요.'],
     [/permission denied|row-level security/i, '권한이 없어요.'],
+    [/본인 계정의 권한/, '본인 계정의 권한은 바꿀 수 없어요.'],
+    [/마지막 교역자|마지막 관리자/, '마지막 교역자(관리자)의 권한은 해제할 수 없어요.'],
     [/Invalid capture group|mismatching/i, '인터넷 연결을 확인해 주세요.']
   ];
   for (const [re, ko] of map) if (re.test(msg)) return ko;
@@ -180,7 +224,13 @@ const state = {
 
   meDraft: null,
   adminDraft: null,
-  adminEditId: null
+  adminEditId: null,
+
+  settings: null,      // 교회 설정 (church_settings) — 이름·부제·초대 문구·부서·직분
+  profiles: [],        // 관리자: 전체 사용자(profiles) — 권한 관리
+  deptDraft: null,     // [{ old, name }] 부서 목록 편집본
+  posDraft: null,      // [{ old, name }] 직분 목록 편집본
+  setQ: ''             // 권한 관리 검색어
 };
 
 /* ------------------------------------------------------------------ 데모 저장소 */
@@ -195,7 +245,14 @@ class DemoStore {
       const raw = localStorage.getItem(this.key);
       if (raw) {
         const d = JSON.parse(raw);
-        if (d && d.version === 1 && Array.isArray(d.members)) return d;
+        if (d && d.version === 1 && Array.isArray(d.members)) {
+          // 예전 데모 데이터(localStorage)에는 설정·사용자 목록이 없을 수 있어 새 샘플에서 채워 넣는다.
+          let dirty = false;
+          if (!d.settings || !Array.isArray(d.settings.departments)) { d.settings = window.buildRaonDemoData().settings; dirty = true; }
+          if (!Array.isArray(d.profiles)) { d.profiles = window.buildRaonDemoData().profiles; dirty = true; }
+          if (dirty) { try { localStorage.setItem(this.key, JSON.stringify(d)); } catch (e) { /* ignore */ } }
+          return d;
+        }
       }
     } catch (e) { /* ignore */ }
     const seeded = window.buildRaonDemoData();
@@ -215,16 +272,60 @@ class DemoStore {
     const isAdmin = this.data.role === 'admin';
     const uid = isAdmin ? 'demo-admin' : 'demo-member';
     const me = this.data.members.find((m) => m.user_id === uid);
+    const prof = (this.data.profiles || []).find((p) => p.id === uid);
     return {
       user: {
         id: uid,
         email: isAdmin ? 'pastor@demo.local' : 'member@demo.local',
-        name: me ? me.name : (isAdmin ? '김남일' : '김은혜')
+        name: me ? me.name : (prof ? prof.display_name : (isAdmin ? '김남일' : '김은혜'))
       },
       role: isAdmin ? 'admin' : 'member'
     };
   }
   async setRole(role) { this.data.role = role === 'admin' ? 'admin' : 'member'; this._save(); }
+  _demoUid() { return this.data.role === 'admin' ? 'demo-admin' : 'demo-member'; }
+
+  async getSettings() {
+    return normalizeSettings(clone(this.data.settings || {}));
+  }
+  async saveSettings(patch) {
+    this.data.settings = normalizeSettings(Object.assign({}, this.data.settings || {}, patch));
+    this._save();
+    return clone(this.data.settings);
+  }
+  async saveDepartments(names, renames) {
+    for (const [from, to] of (renames || [])) {
+      this.data.members.forEach((m) => { if (m.department === from) m.department = to; });
+      this.data.attendance.forEach((a) => { if (a.department === from) a.department = to; });
+    }
+    this.data.settings = normalizeSettings(Object.assign({}, this.data.settings || {}, { departments: names.slice() }));
+    this._save();
+    return clone(this.data.settings);
+  }
+  async savePositions(names, renames) {
+    for (const [from, to] of (renames || [])) {
+      this.data.members.forEach((m) => { if (m.position === from) m.position = to; });
+    }
+    this.data.settings = normalizeSettings(Object.assign({}, this.data.settings || {}, { positions: names.slice() }));
+    this._save();
+    return clone(this.data.settings);
+  }
+  async listProfiles() {
+    return clone(this.data.profiles || []);
+  }
+  async setProfileRole(id, role) {
+    const profiles = this.data.profiles || [];
+    const p = profiles.find((x) => x.id === id);
+    if (!p) throw new Error('사용자를 찾을 수 없어요.');
+    const next = role === 'admin' ? 'admin' : 'member';
+    if (p.role === 'admin' && next !== 'admin') {
+      if (p.id === this._demoUid()) throw new Error('본인 계정의 권한은 바꿀 수 없어요.');
+      if (!profiles.some((x) => x.role === 'admin' && x.id !== p.id)) throw new Error('마지막 교역자(관리자)의 권한은 해제할 수 없어요.');
+    }
+    p.role = next;
+    this._save();
+    return clone(p);
+  }
   async signOut() { /* 데모에서는 사용하지 않음 */ }
 
   async getMyMember() {
@@ -523,6 +624,48 @@ class SupabaseStore {
     );
     if (error) throw error;
   }
+
+  // --- 관리자 설정: church_settings (단일 행 id=1) · profiles 권한 · 부서/직분 이름 반영 ---
+  async getSettings() {
+    const { data, error } = await this.sb.from('church_settings').select('*').eq('id', 1).maybeSingle();
+    if (error) throw error;
+    return data || null;
+  }
+  async saveSettings(patch) {
+    const { data, error } = await this.sb.from('church_settings').update(patch).eq('id', 1).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async listProfiles() {
+    const { data, error } = await this.sb.from('profiles').select('id,email,display_name,role,created_at').order('created_at', { ascending: true });
+    if (error) throw error;
+    return data || [];
+  }
+  async setProfileRole(id, role) {
+    const { data, error } = await this.sb.from('profiles').update({ role }).eq('id', id).select('id,email,display_name,role,created_at').single();
+    if (error) throw error;
+    return data;
+  }
+  async saveDepartments(names, renames) {
+    for (const [from, to] of (renames || [])) {
+      const a = await this.sb.from('members').update({ department: to }).eq('department', from);
+      if (a.error) throw a.error;
+      const b = await this.sb.from('attendance').update({ department: to }).eq('department', from);
+      if (b.error) throw b.error;
+    }
+    const { data, error } = await this.sb.from('church_settings').update({ departments: names }).eq('id', 1).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async savePositions(names, renames) {
+    for (const [from, to] of (renames || [])) {
+      const r = await this.sb.from('members').update({ position: to }).eq('position', from);
+      if (r.error) throw r.error;
+    }
+    const { data, error } = await this.sb.from('church_settings').update({ positions: names }).eq('id', 1).select().single();
+    if (error) throw error;
+    return data;
+  }
 }
 
 /* ------------------------------------------------------------------ 알림 / 모달 */
@@ -672,11 +815,11 @@ function memberFormHtml(d, scope) {
       </div>
       <div class="field">
         <label class="field-label" for="${p}-position">직분</label>
-        <select class="select" id="${p}-position">${sel(POSITIONS, d.position || '성도')}</select>
+        <select class="select" id="${p}-position">${sel(positions(), d.position || '성도')}</select>
       </div>
       <div class="field">
         <label class="field-label" for="${p}-department">부서</label>
-        <select class="select" id="${p}-department">${sel(DEPARTMENTS, d.department || '장년부')}</select>
+        <select class="select" id="${p}-department">${sel(departments(), d.department || '장년부')}</select>
       </div>
     </div>
   </section>
@@ -774,7 +917,7 @@ function headerHtml() {
       <div class="brand">
         ${LOGO_BADGE}
         <div class="brand-text">
-          <span class="brand-church">${esc(CFG.CHURCH.name)}</span>
+          <span class="brand-church">${esc(churchName())}</span>
           <span class="brand-title">교적부</span>
         </div>
       </div>
@@ -837,7 +980,7 @@ function authHtml() {
     fields += authField('새 비밀번호 확인', `<input class="input" id="auth-pw2" name="password2" type="password" autocomplete="new-password" placeholder="한 번 더 입력해 주세요">`);
   }
   const submitLabel = v === 'signup' ? '가입하기' : v === 'forgot' ? '재설정 링크 받기' : v === 'recovery' ? '비밀번호 바꾸기' : '로그인';
-  const subtitle = v === 'forgot' ? '가입한 이메일을 알려 주시면 재설정 링크를 보내 드려요.' : v === 'recovery' ? '새로 사용할 비밀번호를 정해 주세요.' : '우리 교회 교인들의 따뜻한 교적부';
+  const subtitle = v === 'forgot' ? '가입한 이메일을 알려 주시면 재설정 링크를 보내 드려요.' : v === 'recovery' ? '새로 사용할 비밀번호를 정해 주세요.' : churchSubtitle();
 
   return `<main class="auth-main" id="view" tabindex="-1">
   <div class="auth-wrap">
@@ -847,7 +990,7 @@ function authHtml() {
         <img class="auth-hero-badge" src="assets/church-sketch.jpg" alt="" width="58" height="58" decoding="async">
       </div>
       <div class="auth-brand">
-        <h1 class="auth-title">${esc(CFG.CHURCH.name)} 교적부</h1>
+        <h1 class="auth-title">${esc(churchName())} 교적부</h1>
         <p class="auth-sub">${esc(subtitle)}</p>
       </div>
       ${isTabbed ? `<div class="auth-tabs" role="tablist">
@@ -863,7 +1006,7 @@ function authHtml() {
       ${(v === 'forgot' || v === 'recovery') ? `<div class="auth-links"><button type="button" class="linkbtn" data-action="auth-view" data-view="login">← 로그인으로 돌아가기</button></div>` : ''}
       <div class="auth-note">${icon('shield')}<span>교인만 이용하는 비공개 공간이에요. 교적 정보는 교인과 교역자에게만 보여요.</span></div>
     </div>
-    <p class="auth-foot">${esc(CFG.CHURCH.denomination)} · ${esc(CFG.CHURCH.name)}</p>
+    <p class="auth-foot">${esc(CFG.CHURCH.denomination)} · ${esc(churchName())}</p>
   </div>
   </main>`;
 }
@@ -916,19 +1059,22 @@ function renderView() {
   } else if (state.tab === 'attendance') {
     inner.innerHTML = attendanceHtml();
     updateAttendanceUI();
+  } else if (state.tab === 'settings' && state.role === 'admin') {
+    inner.innerHTML = settingsHtml();
+    updateSettingsProfileList();
   }
 }
 
 /* ------------------------------------------------------------------ 교인 수첩 */
 function directoryHtml() {
-  const depts = ['전체'].concat(DEPARTMENTS);
+  const depts = ['전체'].concat(departments());
   return `
   <div class="page-head page-head-dir">
     <div class="page-head-main">
       <h1 class="page-title">교인 수첩</h1>
       <p class="page-sub">${state.role === 'admin'
         ? '성도들이 보는 화면 그대로예요. ‘교역자만 보기’ 항목은 <b>교인 관리</b>에서 볼 수 있어요.'
-        : '서로를 알고 사랑하는 우리 교회 가족이에요.'}</p>
+        : esc(churchSubtitle())}</p>
     </div>
     <figure class="page-photo">
       <img src="assets/church-sanctuary.jpg" alt="라온성은교회 예배당 내부" width="72" height="72" decoding="async">
@@ -951,8 +1097,8 @@ function filteredDirectory() {
     if (!q) return true;
     const hay = [m.name, m.position, m.department, m.phone, m.address, m.family, m.prayer_request].filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
-  }).sort((a, b) => DEPARTMENTS.indexOf(a.department) - DEPARTMENTS.indexOf(b.department)
-    || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position)
+  }).sort((a, b) => departments().indexOf(a.department) - departments().indexOf(b.department)
+    || positions().indexOf(a.position) - positions().indexOf(b.position)
     || String(a.name).localeCompare(String(b.name), 'ko'));
 }
 
@@ -1208,11 +1354,11 @@ function adminMembersHtml() {
   <div class="toolbar card-lite">
     <div class="searchbox">${icon('search')}<input class="input" id="adm-q" type="search" placeholder="이름, 연락처, 주소, 기도제목으로 찾기" value="${esc(state.admQ)}" aria-label="교인 검색" autocomplete="off"></div>
     <div class="chips" id="adm-chips" role="group" aria-label="부서 선택">
-      ${['전체'].concat(DEPARTMENTS).map((dp) => `<button type="button" class="chip${state.admDept === dp ? ' active' : ''}" data-action="adm-dept" data-dept="${esc(dp)}" aria-pressed="${state.admDept === dp}">${esc(dp)}</button>`).join('')}
+      ${['전체'].concat(departments()).map((dp) => `<button type="button" class="chip${state.admDept === dp ? ' active' : ''}" data-action="adm-dept" data-dept="${esc(dp)}" aria-pressed="${state.admDept === dp}">${esc(dp)}</button>`).join('')}
     </div>
     <div class="filter-row">
       <label class="sr-only" for="adm-pos">직분</label>
-      <select class="select select-sm" id="adm-pos">${['전체'].concat(POSITIONS).map((p) => `<option value="${esc(p)}"${state.admPos === p ? ' selected' : ''}>${p === '전체' ? '직분 전체' : esc(p)}</option>`).join('')}</select>
+      <select class="select select-sm" id="adm-pos">${['전체'].concat(positions()).map((p) => `<option value="${esc(p)}"${state.admPos === p ? ' selected' : ''}>${p === '전체' ? '직분 전체' : esc(p)}</option>`).join('')}</select>
       <span class="list-count" id="adm-meta"></span>
     </div>
   </div>
@@ -1242,8 +1388,8 @@ function filteredAdmin() {
     if (!q) return true;
     const hay = [m.name, m.position, m.department, m.phone, m.address, m.family, m.prayer_request, m.birth_date].filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
-  }).sort((a, b) => DEPARTMENTS.indexOf(a.department) - DEPARTMENTS.indexOf(b.department)
-    || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position)
+  }).sort((a, b) => departments().indexOf(a.department) - departments().indexOf(b.department)
+    || positions().indexOf(a.position) - positions().indexOf(b.position)
     || String(a.name).localeCompare(String(b.name), 'ko'));
 }
 
@@ -1307,7 +1453,7 @@ function adminDetailHtml(m) {
 
 function openInviteModal() {
   const url = location.origin + location.pathname;
-  const msg = `[${CFG.CHURCH.name} 교적부]\n우리 교회 교적부가 열렸어요! 아래 주소로 들어가 회원가입한 뒤 ‘내 교적’에 정보를 입력해 주세요. 교역자 승인 후 교인 수첩에 보여요.\n${url}`;
+  const msg = `[${churchName()} 교적부]\n${inviteMessage()}\n${url}`;
   openModal(`<div class="modal-overlay">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-head">
@@ -1541,7 +1687,7 @@ function updateVisList() {
 
 function openVisitationForm(opts = {}) {
   const v = opts.visit || null;
-  const members = (state.members || []).slice().sort((a, b) => DEPARTMENTS.indexOf(a.department) - DEPARTMENTS.indexOf(b.department)
+  const members = (state.members || []).slice().sort((a, b) => departments().indexOf(a.department) - departments().indexOf(b.department)
     || String(a.name).localeCompare(String(b.name), 'ko'));
   const presetId = opts.memberId || (v ? v.member_id : '');
   const lastVisitor = (() => { try { return localStorage.getItem('raon_last_visitor') || ''; } catch (e) { return ''; } })();
@@ -1664,7 +1810,7 @@ async function deleteVisitationFlow(id) {
 function approvedMembers() { return (state.members || []).filter((m) => m.is_approved); }
 function attendanceDepts() {
   const ms = approvedMembers();
-  return DEPARTMENTS.filter((dp) => ms.some((m) => m.department === dp));
+  return departments().filter((dp) => ms.some((m) => m.department === dp));
 }
 function attStatusOf(memberId) {
   const r = (state.attendanceRows || []).find((x) => x.member_id === memberId);
@@ -1740,7 +1886,7 @@ function updateAttendanceUI() {
   if (title) title.innerHTML = `${esc(dp)} 출석 체크 <span class="att-dept-count">출석 ${st.present} · 결석 ${st.absent} · 미체크 ${st.total - st.present - st.absent}</span>`;
   const listEl = document.getElementById('att-dept-list');
   if (!listEl) return;
-  const list = ms.filter((m) => m.department === dp).sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || String(a.name).localeCompare(String(b.name), 'ko'));
+  const list = ms.filter((m) => m.department === dp).sort((a, b) => positions().indexOf(a.position) - positions().indexOf(b.position) || String(a.name).localeCompare(String(b.name), 'ko'));
   if (list.length === 0) { listEl.innerHTML = `<p class="empty-note">이 부서에는 등록된 교인이 없어요.</p>`; return; }
   listEl.innerHTML = list.map((m) => {
     const s = attStatusOf(m.id);
@@ -1798,20 +1944,339 @@ async function reloadAttendance() {
   }
 }
 
+/* ------------------------------------------------------------------ 교역자 설정 */
+function ensureSettingsDrafts() {
+  if (!state.settings) state.settings = normalizeSettings(null);
+  if (!state.deptDraft) state.deptDraft = departments().map((n) => ({ old: n, name: n }));
+  if (!state.posDraft) state.posDraft = positions().map((n) => ({ old: n, name: n }));
+}
+
+async function reloadSettings() {
+  try {
+    state.settings = normalizeSettings(await state.store.getSettings());
+  } catch (err) {
+    console.warn('[교적부] 교회 설정을 불러오지 못해 기본값을 사용합니다:', err && err.message);
+    state.settings = normalizeSettings(state.settings);
+  }
+  applyDocumentTitle();
+}
+
+function draftRowsHtml(kind, list, withReorder) {
+  const isDept = kind === 'dept';
+  const label = isDept ? '부서' : '직분';
+  if (!list.length) return `<p class="empty-note">${label}가 없어요. 아래에서 추가해 주세요.</p>`;
+  return list.map((it, i) => {
+    const used = it.old ? (state.members || []).filter((m) => (isDept ? m.department : m.position) === it.old).length : 0;
+    return `<div class="edit-row" data-row-kind="${kind}" data-row-idx="${i}">
+      <span class="edit-row-no" aria-hidden="true">${i + 1}</span>
+      <input class="input" type="text" maxlength="20" value="${esc(it.name)}" data-draft="${kind}" data-idx="${i}" id="set-${kind}-${i}" aria-label="${label} 이름 ${i + 1}">
+      ${used ? `<span class="edit-row-count">교인 ${used}명</span>` : ''}
+      ${withReorder ? `<div class="edit-row-btns">
+        <button type="button" class="iconbtn edit-btn" data-action="set-${kind}-up" data-idx="${i}" aria-label="${esc(it.name || label)} 위로 옮기기"${i === 0 ? ' disabled' : ''}>${icon('arrow-up')}</button>
+        <button type="button" class="iconbtn edit-btn" data-action="set-${kind}-down" data-idx="${i}" aria-label="${esc(it.name || label)} 아래로 옮기기"${i === list.length - 1 ? ' disabled' : ''}>${icon('arrow-down')}</button>
+      </div>` : ''}
+      <button type="button" class="iconbtn edit-btn danger" data-action="set-${kind}-del" data-idx="${i}" aria-label="${esc(it.name || label)} 목록에서 빼기">${icon('trash')}</button>
+    </div>`;
+  }).join('');
+}
+
+function settingsHtml() {
+  ensureSettingsDrafts();
+  const s = state.settings;
+  const adminCount = (state.profiles || []).filter((p) => p.role === 'admin').length;
+  return `
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">설정</h1>
+      <p class="page-sub">교회 기본 안내와 부서·직분 목록을 관리하고, 교역자(관리자) 권한을 주고받아요.</p>
+    </div>
+  </div>
+  <div class="notice lock">${icon('lock')}<div><b>교역자 전용 설정이에요.</b><br>여기서 바꾼 내용은 모든 성도 화면과 데이터베이스에 바로 반영돼요.</div></div>
+
+  <section class="card settings-card" aria-labelledby="set-info-title">
+    <h2 class="sec-title" id="set-info-title">${icon('edit')}교회 기본 안내</h2>
+    <p class="sec-desc">앱 화면과 성도 초대 안내에 쓰이는 문구예요.</p>
+    <form id="set-info-form" class="settings-form" novalidate autocomplete="off">
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field">
+        <label class="field-label" for="set-church-name">교회 이름 <em class="req">필수</em></label>
+        <input class="input" id="set-church-name" type="text" maxlength="40" value="${esc(s.church_name)}">
+      </div>
+      <div class="field">
+        <label class="field-label" for="set-subtitle">부제 · 한 줄 소개</label>
+        <input class="input" id="set-subtitle" type="text" maxlength="80" value="${esc(s.subtitle)}">
+      </div>
+      <div class="field">
+        <label class="field-label" for="set-invite-msg">초대 안내 문구</label>
+        <textarea class="textarea" id="set-invite-msg" rows="3" maxlength="400">${esc(s.invite_message)}</textarea>
+        <p class="hint">성도 초대 안내의 ‘함께 보낼 안내 문구’로 쓰여요. 교적부 주소는 자동으로 붙어요.</p>
+      </div>
+      <div class="settings-actions">
+        <button type="submit" class="btn btn-primary">${icon('save')}안내 문구 저장</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="set-profiles-title">
+    <h2 class="sec-title" id="set-profiles-title">${icon('shield')}교역자(관리자) 권한 관리</h2>
+    <p class="sec-desc">교역자로 지정하면 교인 관리·심방 기록·주일 출석·설정 메뉴와 비공개 교적 정보를 볼 수 있어요. 지금 교역자 <b>${adminCount}</b>명 · 본인 권한과 마지막 교역자 권한은 해제할 수 없어요.</p>
+    <div class="searchbox">${icon('search')}<input class="input" id="set-pq" type="search" placeholder="이름, 이메일로 찾기" value="${esc(state.setQ)}" aria-label="사용자 검색" autocomplete="off"></div>
+    <div id="set-profiles" class="plist"></div>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="set-dept-title">
+    <h2 class="sec-title" id="set-dept-title">${icon('users')}부서 목록</h2>
+    <p class="sec-desc">이름을 바꾸면 소속 교인과 출석 기록에도 함께 반영돼요. 화살표로 순서를 바꾸고, 저장을 누르면 모든 화면에 적용돼요.</p>
+    <div id="set-dept-list" class="edit-list">${draftRowsHtml('dept', state.deptDraft, true)}</div>
+    <div class="add-row">
+      <label class="sr-only" for="set-dept-new">새 부서 이름</label>
+      <input class="input" id="set-dept-new" type="text" maxlength="20" placeholder="새 부서 이름 (예: 청소년부)">
+      <button type="button" class="btn btn-soft" data-action="set-dept-add">${icon('plus')}추가</button>
+    </div>
+    <div class="settings-actions">
+      <button type="button" class="btn btn-primary" data-action="set-dept-save">${icon('save')}부서 목록 저장</button>
+    </div>
+  </section>
+
+  <section class="card settings-card" aria-labelledby="set-pos-title">
+    <h2 class="sec-title" id="set-pos-title">${icon('user')}직분 목록</h2>
+    <p class="sec-desc">이름을 바꾸면 해당 직분 교인의 교적에도 함께 반영돼요. 저장을 누르면 내 교적·교인 관리에 적용돼요.</p>
+    <div id="set-pos-list" class="edit-list">${draftRowsHtml('pos', state.posDraft, false)}</div>
+    <div class="add-row">
+      <label class="sr-only" for="set-pos-new">새 직분 이름</label>
+      <input class="input" id="set-pos-new" type="text" maxlength="20" placeholder="새 직분 이름 (예: 협동집사)">
+      <button type="button" class="btn btn-soft" data-action="set-pos-add">${icon('plus')}추가</button>
+    </div>
+    <div class="settings-actions">
+      <button type="button" class="btn btn-primary" data-action="set-pos-save">${icon('save')}직분 목록 저장</button>
+    </div>
+  </section>`;
+}
+
+function filteredProfiles() {
+  const q = (state.setQ || '').trim().toLowerCase();
+  return (state.profiles || []).filter((p) => {
+    if (!q) return true;
+    const hay = [p.display_name, p.email, p.role === 'admin' ? '교역자' : '교인'].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  }).sort((a, b) => (b.role === 'admin') - (a.role === 'admin')
+    || String(a.display_name || a.email || '').localeCompare(String(b.display_name || b.email || ''), 'ko'));
+}
+
+function profileRow(p) {
+  const me = !!(state.session && state.session.user && state.session.user.id === p.id);
+  const isAdmin = p.role === 'admin';
+  const adminCount = (state.profiles || []).filter((x) => x.role === 'admin').length;
+  let action = '';
+  if (me) {
+    action = `<span class="badge self">본인 · 변경 불가</span>`;
+  } else if (isAdmin) {
+    action = `<button type="button" class="btn btn-ghost btn-sm" data-action="set-role" data-id="${esc(p.id)}" data-role="member" data-name="${esc(p.display_name || p.email || '')}"${adminCount <= 1 ? ' disabled' : ''}>교역자 해제</button>`;
+  } else {
+    action = `<button type="button" class="btn btn-soft btn-sm" data-action="set-role" data-id="${esc(p.id)}" data-role="admin" data-name="${esc(p.display_name || p.email || '')}">${icon('shield')}교역자 지정</button>`;
+  }
+  return `<div class="prow profile-row" data-profile-id="${esc(p.id)}">
+    <div class="avatar sm" aria-hidden="true"><span class="avatar-initial">${esc(initialOf(p.display_name || p.email))}</span></div>
+    <div class="prow-info">
+      <div class="prow-name">${esc(p.display_name || '이름 없음')} <span class="badge ${isAdmin ? 'pos' : 'dept'}">${isAdmin ? '교역자' : '교인'}</span></div>
+      <div class="prow-sub">${esc(p.email || '이메일 없음')}</div>
+    </div>
+    <div class="prow-actions">${action}</div>
+  </div>`;
+}
+
+function updateSettingsProfileList() {
+  const list = document.getElementById('set-profiles');
+  if (!list) return;
+  const items = filteredProfiles();
+  if (!items.length) {
+    list.innerHTML = `<p class="empty-note">${(state.profiles || []).length ? '검색 결과가 없어요.' : '가입한 사용자가 없어요.'}</p>`;
+    return;
+  }
+  list.innerHTML = items.map(profileRow).join('');
+}
+
+function setDraftList(kind) { return kind === 'dept' ? state.deptDraft : state.posDraft; }
+
+function renderDraftList(kind) {
+  const el = document.getElementById(kind === 'dept' ? 'set-dept-list' : 'set-pos-list');
+  if (el) el.innerHTML = draftRowsHtml(kind, setDraftList(kind), kind === 'dept');
+}
+
+function addDraftItem(kind) {
+  const label = kind === 'dept' ? '부서' : '직분';
+  const input = document.getElementById(kind === 'dept' ? 'set-dept-new' : 'set-pos-new');
+  if (!input) return;
+  const name = input.value.trim();
+  if (!name) { toast(`${label} 이름을 입력해 주세요.`, 'error'); input.focus(); return; }
+  const list = setDraftList(kind);
+  if (list.some((it) => String(it.name).trim() === name)) { toast(`이미 있는 ${label} 이름이에요.`, 'error'); input.focus(); return; }
+  list.push({ old: null, name });
+  input.value = '';
+  renderDraftList(kind);
+  input.focus();
+  toast(`${label} ‘${name}’을(를) 목록에 더했어요. 저장을 눌러 반영해 주세요.`);
+}
+
+function removeDraftItem(kind, idx) {
+  const label = kind === 'dept' ? '부서' : '직분';
+  const list = setDraftList(kind);
+  const it = list && list[idx];
+  if (!it) return;
+  if (list.length <= 1) { toast(`${label}는 최소 1개 이상 있어야 해요.`, 'error'); return; }
+  if (it.old) {
+    const field = kind === 'dept' ? 'department' : 'position';
+    const used = (state.members || []).filter((m) => m[field] === it.old).length;
+    if (used) { toast(`‘${it.old}’ ${label}에 소속된 교인이 ${used}명 있어 삭제할 수 없어요. 먼저 교인 관리에서 소속을 바꿔 주세요.`, 'error'); return; }
+  }
+  list.splice(idx, 1);
+  renderDraftList(kind);
+}
+
+function moveDraftItem(kind, idx, dir) {
+  const list = setDraftList(kind);
+  const to = idx + dir;
+  if (!list || to < 0 || to >= list.length) return;
+  const tmp = list[idx]; list[idx] = list[to]; list[to] = tmp;
+  renderDraftList(kind);
+  const after = document.querySelector(`[data-action="set-${kind}-${dir < 0 ? 'up' : 'down'}"][data-idx="${to}"]`);
+  const other = document.querySelector(`[data-action="set-${kind}-${dir < 0 ? 'down' : 'up'}"][data-idx="${to}"]`);
+  const focusEl = after && !after.disabled ? after : (other && !other.disabled ? other : null);
+  if (focusEl) { try { focusEl.focus(); } catch (e) { /* ignore */ } }
+}
+
+async function saveDraftList(kind) {
+  const isDept = kind === 'dept';
+  const label = isDept ? '부서' : '직분';
+  const draft = setDraftList(kind) || [];
+  const savedList = isDept ? departments() : positions();
+  const names = draft.map((d) => String(d.name || '').trim());
+  let msg = '';
+  if (names.length === 0) msg = `${label}는 최소 1개 이상이어야 해요.`;
+  else if (names.some((n) => !n)) msg = `${label} 이름을 비울 수 없어요.`;
+  else if (new Set(names).size !== names.length) msg = `같은 이름의 ${label}가 두 번 들어 있어요.`;
+  else {
+    const field = isDept ? 'department' : 'position';
+    for (const oldName of savedList) {
+      if (draft.some((d) => d.old === oldName)) continue;
+      const used = (state.members || []).filter((m) => m[field] === oldName).length;
+      if (used) { msg = `‘${oldName}’ ${label}에 소속된 교인이 ${used}명 있어 삭제할 수 없어요.`; break; }
+    }
+  }
+  if (msg) { toast(msg, 'error'); return; }
+  const renames = draft.filter((d) => d.old && d.old !== String(d.name).trim()).map((d) => [d.old, String(d.name).trim()]);
+  const btn = document.querySelector(`[data-action="set-${kind}-save"]`);
+  setBusy(btn, true, '저장 중…');
+  try {
+    if (isDept) await state.store.saveDepartments(names, renames);
+    else await state.store.savePositions(names, renames);
+    await reloadSettings();
+    state.deptDraft = null;
+    state.posDraft = null;
+    if (isDept) {
+      if (state.dirDept !== '전체' && !departments().includes(state.dirDept)) state.dirDept = '전체';
+      if (state.admDept !== '전체' && !departments().includes(state.admDept)) state.admDept = '전체';
+      if (!departments().includes(state.attendanceDept)) state.attendanceDept = departments()[0];
+    } else if (state.admPos !== '전체' && !positions().includes(state.admPos)) {
+      state.admPos = '전체';
+    }
+    if (state.role === 'admin') {
+      state.myMember = await state.store.getMyMember();
+      state.directory = await state.store.listDirectory();
+      state.members = await state.store.listAllMembers();
+      state.attendanceRows = await state.store.listAttendance(state.attendanceDate);
+    }
+    renderApp();
+    toast(`${label} 목록을 저장했어요.`, 'ok');
+  } catch (err) {
+    setBusy(document.querySelector(`[data-action="set-${kind}-save"]`), false);
+    toast('저장하지 못했어요: ' + friendly(err), 'error');
+  }
+}
+
+async function saveChurchInfo(ev) {
+  ev.preventDefault();
+  const form = ev.target;
+  const errEl = form.querySelector('.form-error');
+  if (errEl) errEl.hidden = true;
+  const nameEl = document.getElementById('set-church-name');
+  const subEl = document.getElementById('set-subtitle');
+  const msgEl = document.getElementById('set-invite-msg');
+  const church_name = nameEl ? nameEl.value.trim() : '';
+  const subtitle = subEl ? subEl.value.trim() : '';
+  const invite_message = msgEl ? msgEl.value.trim() : '';
+  if (!church_name) { formError(form, '교회 이름을 입력해 주세요.'); if (nameEl) nameEl.focus(); return; }
+  const btn = form.querySelector('button[type="submit"]');
+  setBusy(btn, true, '저장 중…');
+  try {
+    const patch = {
+      church_name,
+      subtitle: subtitle || DEFAULT_SETTINGS.subtitle,
+      invite_message: invite_message || DEFAULT_SETTINGS.invite_message
+    };
+    const saved = await state.store.saveSettings(patch);
+    state.settings = normalizeSettings(Object.assign({}, state.settings, patch, saved || {}));
+    applyDocumentTitle();
+    renderApp();
+    toast('교회 기본 안내를 저장했어요.', 'ok');
+  } catch (err) {
+    setBusy(btn, false);
+    formError(form, '저장하지 못했어요: ' + friendly(err));
+  }
+}
+
+async function changeProfileRole(btn) {
+  const id = btn.dataset.id;
+  const next = btn.dataset.role === 'admin' ? 'admin' : 'member';
+  const name = btn.dataset.name || '이 사용자';
+  const p = (state.profiles || []).find((x) => x.id === id);
+  if (!p) return;
+  if (state.session && state.session.user && state.session.user.id === id) {
+    toast('본인 계정의 권한은 바꿀 수 없어요.', 'error');
+    return;
+  }
+  const ok = await confirmDialog(next === 'admin' ? {
+    title: '교역자 권한을 줄까요?',
+    message: `<b>${esc(name)}</b> 님을 교역자(관리자)로 지정해요. 교인 관리·심방 기록·주일 출석·설정 메뉴와 비공개 교적 정보를 볼 수 있게 돼요.`,
+    confirmLabel: '교역자 지정'
+  } : {
+    title: '교역자 권한을 해제할까요?',
+    message: `<b>${esc(name)}</b> 님의 교역자 권한을 해제해요. 이제 교인 화면(교인 수첩·내 교적)만 볼 수 있어요.`,
+    confirmLabel: '권한 해제',
+    danger: true
+  });
+  if (!ok) return;
+  setBusy(document.querySelector(`[data-action="set-role"][data-id="${id}"]`), true, '저장 중…');
+  try {
+    await state.store.setProfileRole(id, next);
+    state.profiles = await state.store.listProfiles();
+    renderView();
+    toast(next === 'admin' ? `${name} 님을 교역자로 지정했어요.` : `${name} 님의 교역자 권한을 해제했어요.`, 'ok');
+  } catch (err) {
+    setBusy(document.querySelector(`[data-action="set-role"][data-id="${id}"]`), false);
+    toast('권한을 바꾸지 못했어요: ' + friendly(err), 'error');
+  }
+}
+
 /* ------------------------------------------------------------------ 데이터 로드 */
 async function loadData() {
+  await reloadSettings();
   state.myMember = await state.store.getMyMember();
   state.directory = await state.store.listDirectory();
   if (state.role === 'admin') {
     state.members = await state.store.listAllMembers();
     state.visitations = await state.store.listVisitations();
     state.attendanceRows = await state.store.listAttendance(state.attendanceDate);
+    try { state.profiles = await state.store.listProfiles(); } catch (err) { console.warn('[교적부] 사용자 목록을 불러오지 못했어요:', err && err.message); state.profiles = []; }
   } else {
     state.members = [];
     state.visitations = [];
     state.attendanceRows = [];
+    state.profiles = [];
   }
   state.meDraft = null;
+  state.deptDraft = null;
+  state.posDraft = null;
   if (!state.tab || !isTabValid(state.tab)) state.tab = defaultTab();
 }
 
@@ -1821,6 +2286,7 @@ async function refreshAdminData() {
   if (state.role === 'admin') {
     state.members = await state.store.listAllMembers();
     state.visitations = await state.store.listVisitations();
+    try { state.profiles = await state.store.listProfiles(); } catch (err) { /* ignore */ }
   }
   state.meDraft = null;
 }
@@ -1831,6 +2297,13 @@ async function switchTab(tab) {
   state.tab = tab;
   if (tab === 'me') state.meDraft = state.myMember ? clone(state.myMember) : blankMember();
   if (tab === 'attendance' && state.role === 'admin') await reloadAttendance();
+  if (tab === 'settings' && state.role === 'admin') {
+    await reloadSettings();
+    try { state.profiles = await state.store.listProfiles(); } catch (err) { /* ignore */ }
+    state.deptDraft = null;
+    state.posDraft = null;
+    state.setQ = '';
+  }
   renderApp();
   try { window.scrollTo({ top: 0 }); } catch (e) {}
 }
@@ -1873,8 +2346,13 @@ async function resetDemo() {
   state.dirQ = ''; state.dirDept = '전체';
   state.admQ = ''; state.admDept = '전체'; state.admPos = '전체';
   state.visQ = '';
+  state.setQ = '';
   state.attendanceDate = lastSundayISO();
   state.attendanceDept = '장년부';
+  state.settings = null;
+  state.profiles = [];
+  state.deptDraft = null;
+  state.posDraft = null;
   await loadData();
   renderApp();
   toast('샘플 데이터를 처음 상태로 되돌렸어요.');
@@ -2045,6 +2523,34 @@ async function handleAction(target, ev) {
       await deleteMemberFlow(target.dataset.id);
       break;
 
+    case 'set-role':
+      await changeProfileRole(target);
+      break;
+    case 'set-dept-add':
+      addDraftItem('dept');
+      break;
+    case 'set-dept-del':
+      removeDraftItem('dept', Number(target.dataset.idx));
+      break;
+    case 'set-dept-up':
+      moveDraftItem('dept', Number(target.dataset.idx), -1);
+      break;
+    case 'set-dept-down':
+      moveDraftItem('dept', Number(target.dataset.idx), 1);
+      break;
+    case 'set-dept-save':
+      await saveDraftList('dept');
+      break;
+    case 'set-pos-add':
+      addDraftItem('pos');
+      break;
+    case 'set-pos-del':
+      removeDraftItem('pos', Number(target.dataset.idx));
+      break;
+    case 'set-pos-save':
+      await saveDraftList('pos');
+      break;
+
     case 'vis-new':
       closeModal();
       openVisitationForm({ memberId: target.dataset.memberId || '' });
@@ -2098,6 +2604,11 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Enter' || e.key === ' ') {
     const t = e.target;
+    if (e.key === 'Enter' && t && (t.id === 'set-dept-new' || t.id === 'set-pos-new')) {
+      e.preventDefault();
+      addDraftItem(t.id === 'set-dept-new' ? 'dept' : 'pos');
+      return;
+    }
     if (t && t.getAttribute && t.getAttribute('role') === 'button' && t.dataset && t.dataset.action) {
       e.preventDefault();
       handleAction(t, e).catch((err) => { console.error(err); });
@@ -2107,10 +2618,18 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (!t || !t.id) return;
+  if (!t) return;
+  if (t.dataset && t.dataset.draft) {
+    const list = setDraftList(t.dataset.draft);
+    const it = list && list[Number(t.dataset.idx)];
+    if (it) it.name = t.value;
+    return;
+  }
+  if (!t.id) return;
   if (t.id === 'dir-q') { state.dirQ = t.value; updateDirList(); }
   else if (t.id === 'adm-q') { state.admQ = t.value; updateAdminList(); }
   else if (t.id === 'vis-q') { state.visQ = t.value; updateVisList(); }
+  else if (t.id === 'set-pq') { state.setQ = t.value; updateSettingsProfileList(); }
 });
 
 document.addEventListener('change', async (e) => {
@@ -2143,7 +2662,9 @@ document.addEventListener('change', async (e) => {
 });
 
 document.addEventListener('submit', (e) => {
-  if (e.target && e.target.id === 'auth-form') handleAuthSubmit(e);
+  if (!e.target) return;
+  if (e.target.id === 'auth-form') handleAuthSubmit(e);
+  else if (e.target.id === 'set-info-form') saveChurchInfo(e);
 });
 
 /* ------------------------------------------------------------------ 서비스 워커 */

@@ -251,12 +251,32 @@
     mark(prevSun, 'm16', '새가족', 'present');
     mark(prevSun, 'm17', '새가족', 'absent');
 
+    // 교역자 ‘설정’ 탭에서 관리하는 교회 기본값 (실제 서비스에서는 church_settings 테이블 id=1 행)
+    var settings = {
+      church_name: '라온성은교회',
+      subtitle: '우리 교회 교인들의 따뜻한 교적부',
+      invite_message: '우리 교회 교적부가 열렸어요! 아래 주소로 들어가 회원가입한 뒤 ‘내 교적’에 정보를 입력해 주세요. 교역자 승인 후 교인 수첩에 보여요.',
+      departments: ['유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자'],
+      positions: ['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사']
+    };
+
+    // 교역자 ‘설정’ 탭의 권한 관리용 사용자 목록 (profiles)
+    var profiles = [
+      { id: 'demo-admin', email: 'pastor@demo.local', display_name: '김남일', role: 'admin', created_at: stamp },
+      { id: 'demo-member', email: 'member@demo.local', display_name: '김은혜', role: 'member', created_at: stamp },
+      { id: 'demo-user-daeun', email: 'daeun@demo.local', display_name: '정다은', role: 'member', created_at: stamp },
+      { id: 'demo-user-minjun', email: 'minjun@demo.local', display_name: '서민준', role: 'member', created_at: stamp },
+      { id: 'demo-user-hyunwoo', email: 'hyunwoo@demo.local', display_name: '박현우', role: 'member', created_at: stamp }
+    ];
+
     return {
       version: 1,
       role: 'member',
       members: members,
       visitations: visitations,
-      attendance: att
+      attendance: att,
+      settings: settings,
+      profiles: profiles
     };
   };
 })();

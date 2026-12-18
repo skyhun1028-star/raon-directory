@@ -20,6 +20,9 @@
 --        - is_approved, user_id 는 스스로 바꿀 수 없음 (트리거가 되돌림)
 --    · 교역자(profiles.role = 'admin')
 --        - 모든 테이블을 읽고/쓰기 가능 (비공개 항목 포함)
+--        - 다른 교인의 profiles.role 을 'admin' ↔ 'member' 로 바꿀 수 있음
+--          (단, 본인 권한과 마지막 남은 관리자의 권한은 해제 불가 — profiles_guard)
+--        - 교회 설정(church_settings: 교회 이름·부제·초대 문구·부서·직분 목록) 관리
 --    · 비로그인(anon) : 모든 테이블/뷰 접근 불가
 -- ============================================================================
 
@@ -81,7 +84,8 @@ create trigger on_auth_user_created
   for each row execute function public.handle_new_user();
 
 -- 본인은 이름(display_name)만 바꿀 수 있고, 권한(role)은 관리자만 바꿀 수 있음
--- (SQL Editor 처럼 로그인 사용자가 없는 컨텍스트[auth.uid() is null]에서는 그대로 허용)
+--   · 관리자라도 자기 자신의 권한 해제 · 마지막 남은 관리자 해제는 불가 (앱 ‘설정’ 탭 + DB 이중 가드)
+--   · SQL Editor 처럼 로그인 사용자가 없는 컨텍스트[auth.uid() is null]에서는 그대로 허용
 create or replace function public.profiles_guard()
 returns trigger
 language plpgsql
@@ -89,11 +93,31 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and not public.is_admin() then
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  if not public.is_admin() then
     new.role  := old.role;
     new.email := old.email;
     new.id    := old.id;
+    return new;
   end if;
+
+  -- 관리자라도 마지막 남은 교역자(관리자)의 권한은 해제할 수 없음
+  if old.role = 'admin' and new.role is distinct from 'admin' then
+    if not exists (select 1 from public.profiles where role = 'admin' and id <> old.id) then
+      raise exception '마지막 교역자(관리자)의 권한은 해제할 수 없어요.' using errcode = 'check_violation';
+    end if;
+  end if;
+
+  -- 관리자라도 본인 계정의 권한은 바꿀 수 없음
+  if new.role is distinct from old.role and old.id = auth.uid() then
+    raise exception '본인 계정의 권한은 바꿀 수 없어요.' using errcode = 'check_violation';
+  end if;
+
+  new.email := old.email;
+  new.id    := old.id;
   return new;
 end;
 $$;
@@ -133,9 +157,9 @@ create table if not exists public.members (
   user_id         uuid unique references auth.users(id) on delete set null,
   name            text not null check (char_length(btrim(name)) between 1 and 40),
   position        text not null default '성도'
-                  check (position in ('성도', '집사', '안수집사', '권사', '장로', '전도사', '목사')),
+                  check (char_length(btrim(position)) > 0),
   department      text not null default '장년부'
-                  check (department in ('유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자')),
+                  check (char_length(btrim(department)) > 0),
   phone           text,
   birth_date      date,
   birth_calendar  text not null default '양력' check (birth_calendar in ('양력', '음력')),
@@ -309,7 +333,7 @@ create table if not exists public.attendance (
   id           uuid primary key default gen_random_uuid(),
   service_date date not null,
   department   text not null
-               check (department in ('유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자')),
+               check (char_length(btrim(department)) > 0),
   member_id    uuid not null references public.members(id) on delete cascade,
   status       text not null default 'present' check (status in ('present', 'absent')),
   recorded_by  uuid default auth.uid() references auth.users(id) on delete set null,
@@ -320,6 +344,16 @@ create table if not exists public.attendance (
 
 create index if not exists attendance_date_idx   on public.attendance (service_date);
 create index if not exists attendance_member_idx on public.attendance (member_id);
+
+-- 부서 목록은 관리자 ‘설정’에서 자유롭게 바꿀 수 있어야 하므로,
+-- 기존 DB에 남아 있는 고정 목록 CHECK 제약을 ‘비어 있지 않음’ CHECK 로 교체한다.
+-- (members.position · members.department · attendance.department 공통)
+alter table public.attendance drop constraint if exists attendance_department_check;
+alter table public.attendance add constraint attendance_department_check check (char_length(btrim(department)) > 0);
+alter table public.members drop constraint if exists members_department_check;
+alter table public.members add constraint members_department_check check (char_length(btrim(department)) > 0);
+alter table public.members drop constraint if exists members_position_check;
+alter table public.members add constraint members_position_check check (char_length(btrim(position)) > 0);
 
 drop trigger if exists attendance_touch on public.attendance;
 create trigger attendance_touch
@@ -335,6 +369,73 @@ create policy "attendance_admin_all" on public.attendance
   with check (public.is_admin());
 
 revoke all on public.attendance from anon;
+
+-- ----------------------------------------------------------------------------
+-- 4-1) church_settings : 교회 기본 안내 · 부서 목록 · 직분 목록 (단일 행 id = 1)
+--    · 관리자 ‘설정’ 탭에서 교회 이름·부제·초대 안내 문구와 부서·직분 목록을 관리
+--    · 로그인한 교인(authenticated)은 읽기만 가능, INSERT/UPDATE 는 교역자(관리자)만 가능
+--    · 부서·직분의 실제 사용 값은 members.department · members.position · attendance.department
+--      에 저장되며, 이름을 바꾸면 관리자 앱이 해당 교인·출석 행도 함께 갱신한다.
+-- ----------------------------------------------------------------------------
+create table if not exists public.church_settings (
+  id             integer primary key default 1 check (id = 1),
+  church_name    text not null default '라온성은교회'
+                 check (char_length(btrim(church_name)) between 1 and 60),
+  subtitle       text not null default '우리 교회 교인들의 따뜻한 교적부'
+                 check (char_length(subtitle) <= 160),
+  invite_message text not null default '우리 교회 교적부가 열렸어요! 아래 주소로 들어가 회원가입한 뒤 ‘내 교적’에 정보를 입력해 주세요. 교역자 승인 후 교인 수첩에 보여요.'
+                 check (char_length(invite_message) <= 1000),
+  departments    text[] not null default array['유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자'],
+  positions      text[] not null default array['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사'],
+  updated_at     timestamptz not null default now(),
+  constraint church_settings_departments_check check (
+    coalesce(array_length(departments, 1), 0) between 1 and 30
+    and array_position(departments, null) is null
+    and not ('' = any (departments))
+  ),
+  constraint church_settings_positions_check check (
+    coalesce(array_length(positions, 1), 0) between 1 and 30
+    and array_position(positions, null) is null
+    and not ('' = any (positions))
+  )
+);
+
+-- 초기 기본값 시드 — 이미 행이 있으면 그대로 둔다(관리자가 바꾼 값 보존, 멱등)
+insert into public.church_settings (id, church_name, subtitle, invite_message, departments, positions)
+values (
+  1,
+  '라온성은교회',
+  '우리 교회 교인들의 따뜻한 교적부',
+  '우리 교회 교적부가 열렸어요! 아래 주소로 들어가 회원가입한 뒤 ‘내 교적’에 정보를 입력해 주세요. 교역자 승인 후 교인 수첩에 보여요.',
+  array['유년부', '중고등부', '청년부', '남전도회', '여전도회', '장년부', '새가족', '교역자'],
+  array['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사']
+)
+on conflict (id) do nothing;
+
+drop trigger if exists church_settings_touch on public.church_settings;
+create trigger church_settings_touch
+  before update on public.church_settings
+  for each row execute function public.touch_updated_at();
+
+alter table public.church_settings enable row level security;
+
+drop policy if exists "church_settings_select" on public.church_settings;
+create policy "church_settings_select" on public.church_settings
+  for select to authenticated
+  using (true);
+
+drop policy if exists "church_settings_insert_admin" on public.church_settings;
+create policy "church_settings_insert_admin" on public.church_settings
+  for insert to authenticated
+  with check (public.is_admin());
+
+drop policy if exists "church_settings_update_admin" on public.church_settings;
+create policy "church_settings_update_admin" on public.church_settings
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+revoke all on public.church_settings from anon;
 
 -- ----------------------------------------------------------------------------
 -- 5) Storage : 프로필 사진 버킷 'member-photos' (공개 읽기 버킷)
