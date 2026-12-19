@@ -90,6 +90,7 @@ const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   'arrow-up': '<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>',
   'arrow-down': '<path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/>',
+  megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>'
 };
 
@@ -236,6 +237,8 @@ const state = {
   adminEditId: null,
 
   settings: null,      // 교회 설정 (church_settings) — 이름·부제·초대 문구·부서·직분
+  notices: [],         // 공지사항 (notices) — 로그인한 성도·교역자 모두 조회, 작성·수정·삭제는 교역자만
+  noticeOpen: new Set(), // 공지 모달에서 펼쳐 둔 공지 id
   profiles: [],        // 관리자: 전체 사용자(profiles) — 권한 관리
   deptDraft: null,     // [{ old, name }] 부서 목록 편집본
   posDraft: null,      // [{ old, name }] 직분 목록 편집본
@@ -261,6 +264,7 @@ class DemoStore {
           let dirty = false;
           if (!d.settings || !Array.isArray(d.settings.departments)) { d.settings = window.buildRaonDemoData().settings; dirty = true; }
           if (!Array.isArray(d.profiles)) { d.profiles = window.buildRaonDemoData().profiles; dirty = true; }
+          if (!Array.isArray(d.notices)) { d.notices = window.buildRaonDemoData().notices; dirty = true; }
           if (dirty) { try { localStorage.setItem(this.key, JSON.stringify(d)); } catch (e) { /* ignore */ } }
           return d;
         }
@@ -336,6 +340,31 @@ class DemoStore {
     p.role = next;
     this._save();
     return clone(p);
+  }
+  async listNotices() {
+    return (this.data.notices || []).slice()
+      .sort((a, b) => Number(!!b.is_pinned) - Number(!!a.is_pinned)
+        || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .map(clone);
+  }
+  async createNotice(payload) {
+    const now = new Date().toISOString();
+    const n = Object.assign({ id: 'n-' + Math.random().toString(36).slice(2, 10), author_id: this._demoUid(), created_at: now, updated_at: now }, payload);
+    this.data.notices = this.data.notices || [];
+    this.data.notices.push(n);
+    this._save();
+    return clone(n);
+  }
+  async updateNotice(id, payload) {
+    const n = (this.data.notices || []).find((x) => x.id === id);
+    if (!n) throw new Error('공지를 찾을 수 없어요.');
+    Object.assign(n, payload, { updated_at: new Date().toISOString() });
+    this._save();
+    return clone(n);
+  }
+  async deleteNotice(id) {
+    this.data.notices = (this.data.notices || []).filter((x) => x.id !== id);
+    this._save();
   }
   async signOut() { /* 데모에서는 사용하지 않음 */ }
 
@@ -689,6 +718,32 @@ class SupabaseStore {
     const { data, error } = await this.sb.from('church_settings').update({ positions: names }).eq('id', 1).select().single();
     if (error) throw error;
     return data;
+  }
+
+  // --- 공지사항: notices (로그인한 교인 모두 읽기 · 교역자만 작성·수정·삭제) ---
+  async listNotices() {
+    const { data, error } = await this.sb.from('notices').select('*')
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+  async createNotice(payload) {
+    const { data: auth } = await this.sb.auth.getUser();
+    const uid = auth && auth.user ? auth.user.id : null;
+    const row = Object.assign({}, payload, { author_id: uid });
+    const { data, error } = await this.sb.from('notices').insert(row).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async updateNotice(id, payload) {
+    const { data, error } = await this.sb.from('notices').update(payload).eq('id', id).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async deleteNotice(id) {
+    const { error } = await this.sb.from('notices').delete().eq('id', id);
+    if (error) throw error;
   }
 }
 
@@ -1106,6 +1161,196 @@ function renderView() {
   }
 }
 
+/* ------------------------------------------------------------------ 공지사항 (1줄 공지 바 · 공지 모달) */
+function sortedNotices() {
+  return (state.notices || []).slice().sort((a, b) =>
+    Number(!!b.is_pinned) - Number(!!a.is_pinned)
+    || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+}
+function fmtNoticeDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return fmtDot(String(ts).slice(0, 10));
+  return `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
+}
+async function reloadNotices() {
+  try { state.notices = await state.store.listNotices(); }
+  catch (err) { console.warn('[교적부] 공지를 불러오지 못했어요:', err && err.message); state.notices = []; }
+}
+
+// 교인 수첩 맨 위의 얇은 1줄 공지 바 — 가장 최근 고정 공지 또는 최신 공지 1건만 보여 준다.
+function noticeBarHtml() {
+  const list = sortedNotices();
+  const isAdmin = state.role === 'admin';
+  if (!list.length) {
+    if (!isAdmin) return '';
+    return `<button type="button" class="notice-bar notice-bar-new" data-action="notice-new" aria-haspopup="dialog">
+      <span class="notice-bar-ic" aria-hidden="true">${icon('plus')}</span>
+      <span class="notice-bar-text">새 공지 올리기</span>
+      <span class="notice-bar-more">작성${icon('chevron-right')}</span>
+    </button>`;
+  }
+  const n = list[0];
+  return `<button type="button" class="notice-bar${n.is_pinned ? ' pinned' : ''}" data-action="open-notices" aria-haspopup="dialog">
+    <span class="notice-bar-ic" aria-hidden="true">${icon('megaphone')}</span>
+    <span class="notice-bar-text">${n.is_pinned ? '<span class="notice-bar-pin">고정</span>' : ''}${esc(n.title)}</span>
+    <span class="notice-bar-more">전체 보기${icon('chevron-right')}</span>
+  </button>`;
+}
+
+function noticeItemHtml(n) {
+  const isAdmin = state.role === 'admin';
+  const open = state.noticeOpen.has(n.id);
+  const updated = n.updated_at && n.created_at && String(n.updated_at) !== String(n.created_at);
+  return `<details class="notice-item${n.is_pinned ? ' pinned' : ''}" data-notice-id="${esc(n.id)}"${open ? ' open' : ''}>
+    <summary class="notice-summary">
+      <span class="notice-sum-title">${n.is_pinned ? '<span class="badge pin">고정</span>' : ''}<span class="notice-sum-text">${esc(n.title)}</span></span>
+      <span class="notice-sum-sub"><span class="notice-date">${esc(fmtNoticeDate(n.created_at))}</span>${icon('chevron-right', 'notice-chev')}</span>
+    </summary>
+    <div class="notice-detail">
+      <p class="notice-body-text">${esc(n.body)}</p>
+      <div class="notice-meta">작성일 ${esc(fmtNoticeDate(n.created_at))}${updated ? ` · 수정 ${esc(fmtNoticeDate(n.updated_at))}` : ''}</div>
+      ${isAdmin ? `<div class="notice-admin-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="notice-pin" data-id="${esc(n.id)}">${icon('pin')}${n.is_pinned ? '고정 해제' : '상단 고정'}</button>
+        <button type="button" class="btn btn-soft btn-sm" data-action="notice-edit" data-id="${esc(n.id)}">${icon('edit')}수정</button>
+        <button type="button" class="btn btn-danger btn-sm" data-action="notice-delete" data-id="${esc(n.id)}">${icon('trash')}삭제</button>
+      </div>` : ''}
+    </div>
+  </details>`;
+}
+
+function openNoticesModal() {
+  const isAdmin = state.role === 'admin';
+  const list = sortedNotices();
+  if (!state.noticeOpen.size && list.length) state.noticeOpen.add(list[0].id);
+  openModal(`<div class="modal-overlay">
+    <div class="modal modal-tall notices-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">공지사항</h2>
+        <div class="modal-head-tools">
+          ${isAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-action="notice-new">${icon('plus')}공지 작성</button>` : ''}
+          <button type="button" class="iconbtn" data-action="close-modal" aria-label="닫기">${icon('x')}</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        ${list.length ? `<div class="notice-list">${list.map(noticeItemHtml).join('')}</div>` : `<div class="empty notice-empty">
+          <div class="empty-ic">${icon('megaphone')}</div>
+          <h3 class="notice-empty-title">등록된 공지가 없어요</h3>
+          <p>${isAdmin ? '‘공지 작성’을 눌러 성도님께 전할 공지를 올려 보세요.' : '교역자 선생님께서 공지를 올리면 이곳에 보여요.'}</p>
+        </div>`}
+      </div>
+      <div class="modal-foot"><button type="button" class="btn btn-ghost btn-block" data-action="close-modal">닫기</button></div>
+    </div>
+  </div>`);
+}
+
+function openNoticeForm(id) {
+  if (state.role !== 'admin') return;
+  const n = id ? (state.notices || []).find((x) => x.id === id) : null;
+  openModal(`<div class="modal-overlay">
+    <div class="modal modal-tall" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">${n ? '공지 수정' : '새 공지 작성'}</h2>
+        <button type="button" class="iconbtn" data-action="close-modal" aria-label="닫기">${icon('x')}</button>
+      </div>
+      <form id="notice-form" class="modal-form" data-id="${n ? esc(n.id) : ''}" novalidate autocomplete="off">
+        <div class="modal-body">
+          <div class="form-error" role="alert" hidden></div>
+          <div class="field">
+            <label class="field-label" for="nf-title">제목 <em class="req">필수</em></label>
+            <input class="input" id="nf-title" type="text" maxlength="80" placeholder="예: 이번 주일 오후 2시 찬양예배 안내" value="${esc(n ? n.title : '')}">
+          </div>
+          <div class="field">
+            <label class="field-label" for="nf-body">내용 <em class="req">필수</em></label>
+            <textarea class="textarea" id="nf-body" rows="7" maxlength="2000" placeholder="성도님께 전할 내용을 적어 주세요.">${esc(n ? n.body : '')}</textarea>
+          </div>
+          <label class="check-row" for="nf-pin">
+            <input type="checkbox" id="nf-pin"${n && n.is_pinned ? ' checked' : ''}>
+            <span class="check-row-text"><b>상단 고정</b><span class="hint">공지 목록과 교인 수첩 맨 위에 가장 먼저 보여요.</span></span>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost btn-grow" data-action="close-modal">취소</button>
+          <button type="submit" class="btn btn-primary btn-grow">${n ? '수정 저장' : '공지 올리기'}</button>
+        </div>
+      </form>
+    </div>
+  </div>`);
+  const form = document.getElementById('notice-form');
+  if (form) form.addEventListener('submit', saveNotice);
+}
+
+async function saveNotice(ev) {
+  ev.preventDefault();
+  const form = ev.target;
+  const errEl = form.querySelector('.form-error');
+  if (errEl) errEl.hidden = true;
+  const id = form.dataset.id || null;
+  const title = document.getElementById('nf-title').value.trim();
+  const body = document.getElementById('nf-body').value.trim();
+  const isPinned = !!document.getElementById('nf-pin').checked;
+  if (!title) { formError(form, '공지 제목을 입력해 주세요.'); return; }
+  if (!body) { formError(form, '공지 내용을 입력해 주세요.'); return; }
+  const btn = form.querySelector('button[type="submit"]');
+  setBusy(btn, true, '저장 중…');
+  try {
+    const saved = id
+      ? await state.store.updateNotice(id, { title, body, is_pinned: isPinned })
+      : await state.store.createNotice({ title, body, is_pinned: isPinned });
+    await reloadNotices();
+    const openId = saved && saved.id ? saved.id : (id || '');
+    state.noticeOpen = new Set(openId ? [openId] : []);
+    if (state.tab === 'directory') renderView(); else renderApp();
+    openNoticesModal();
+    toast(id ? '공지를 수정했어요.' : '공지를 올렸어요.', 'ok');
+  } catch (err) {
+    setBusy(btn, false);
+    formError(form, '저장하지 못했어요: ' + friendly(err));
+  }
+}
+
+async function toggleNoticePin(id) {
+  const n = (state.notices || []).find((x) => x.id === id);
+  if (!n) return;
+  const next = !n.is_pinned;
+  const btn = document.querySelector(`[data-action="notice-pin"][data-id="${id}"]`);
+  setBusy(btn, true, '저장 중…');
+  try {
+    await state.store.updateNotice(id, { is_pinned: next });
+    await reloadNotices();
+    state.noticeOpen.add(id);
+    if (state.tab === 'directory') renderView(); else renderApp();
+    openNoticesModal();
+    toast(next ? '공지를 상단에 고정했어요.' : '상단 고정을 해제했어요.', 'ok');
+  } catch (err) {
+    setBusy(btn, false);
+    toast('바꾸지 못했어요: ' + friendly(err), 'error');
+  }
+}
+
+async function deleteNoticeFlow(id) {
+  const n = (state.notices || []).find((x) => x.id === id);
+  if (!n) return;
+  const ok = await confirmDialog({
+    title: '공지를 삭제할까요?',
+    message: `<b>${esc(n.title)}</b> 공지를 삭제해요. 되돌릴 수 없어요.`,
+    confirmLabel: '삭제',
+    danger: true
+  });
+  if (!ok) { openNoticesModal(); return; }
+  try {
+    await state.store.deleteNotice(id);
+    state.noticeOpen.delete(id);
+    await reloadNotices();
+    if (state.tab === 'directory') renderView(); else renderApp();
+    openNoticesModal();
+    toast('공지를 삭제했어요.');
+  } catch (err) {
+    openNoticesModal();
+    toast('삭제하지 못했어요: ' + friendly(err), 'error');
+  }
+}
+
 /* ------------------------------------------------------------------ 교인 수첩 */
 function directoryHtml() {
   const depts = ['전체'].concat(departments());
@@ -1118,6 +1363,7 @@ function directoryHtml() {
         : esc(churchSubtitle())}</p>
     </div>
   </div>
+  ${noticeBarHtml()}
   <div class="toolbar card-lite">
     <div class="searchbox">${icon('search')}<input class="input" id="dir-q" type="search" placeholder="이름, 부서, 직분, 기도제목으로 찾기" value="${esc(state.dirQ)}" aria-label="교인 검색" autocomplete="off"></div>
     <div class="chips" id="dir-chips" role="group" aria-label="부서 선택">
@@ -2703,6 +2949,7 @@ async function changeProfileRole(btn) {
 /* ------------------------------------------------------------------ 데이터 로드 */
 async function loadData() {
   await reloadSettings();
+  await reloadNotices();
   state.myMember = await state.store.getMyMember();
   state.directory = await state.store.listDirectory();
   if (state.role === 'admin') {
@@ -2770,6 +3017,7 @@ async function switchDemoRole(role) {
   state.role = state.session.role;
   state.tab = null;
   state.meDraft = null;
+  state.noticeOpen = new Set();
   await loadData();
   renderApp();
   try { window.scrollTo({ top: 0 }); } catch (e) {}
@@ -2804,6 +3052,7 @@ async function resetDemo() {
   state.profiles = [];
   state.deptDraft = null;
   state.posDraft = null;
+  state.noticeOpen = new Set();
   await loadData();
   renderApp();
   toast('샘플 데이터를 처음 상태로 되돌렸어요.');
@@ -2814,6 +3063,7 @@ async function doLogout() {
   if (!ok) return;
   try { await state.store.signOut(); } catch (e) { /* ignore */ }
   state.session = null; state.role = null; state.tab = null; state.myMember = null; state.meDraft = null; state.authView = 'login';
+  state.notices = []; state.noticeOpen = new Set();
   renderApp();
 }
 
@@ -2904,6 +3154,12 @@ async function handleAction(target, ev) {
     case 'close-modal': closeModal(); break;
     case 'confirm-ok': resolveConfirm(true); break;
     case 'confirm-cancel': resolveConfirm(false); break;
+
+    case 'open-notices': openNoticesModal(); break;
+    case 'notice-new': openNoticeForm(null); break;
+    case 'notice-edit': if (target.dataset.id) openNoticeForm(target.dataset.id); break;
+    case 'notice-pin': await toggleNoticePin(target.dataset.id); break;
+    case 'notice-delete': await deleteNoticeFlow(target.dataset.id); break;
 
     case 'auth-view':
       state.authView = target.dataset.view;
@@ -3108,6 +3364,14 @@ document.addEventListener('keydown', (e) => {
     }
   }
 });
+
+document.addEventListener('toggle', (e) => {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches('details.notice-item')) return;
+  const id = t.dataset.noticeId;
+  if (!id) return;
+  if (t.open) state.noticeOpen.add(id); else state.noticeOpen.delete(id);
+}, true);
 
 document.addEventListener('input', (e) => {
   const t = e.target;

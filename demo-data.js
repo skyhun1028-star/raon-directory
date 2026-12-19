@@ -298,6 +298,22 @@
       positions: ['성도', '집사', '안수집사', '권사', '장로', '전도사', '목사']
     };
 
+    // 교인 수첩 1줄 공지 바·공지 모달용 샘플 공지 (실제 서비스에서는 notices 테이블)
+    var notices = [
+      {
+        id: 'n01', title: '이번 주일 오후 2시 찬양예배 안내',
+        body: '이번 주일 오후 2시에 찬양예배가 있습니다.\n성도님들의 많은 참여와 기도를 부탁드려요.\n\n· 일시: 이번 주일 오후 2시\n· 장소: 본당',
+        is_pinned: true, author_id: 'demo-admin',
+        created_at: addDays(now, -2).toISOString(), updated_at: addDays(now, -2).toISOString()
+      },
+      {
+        id: 'n02', title: '유년부 성탄 발표회 준비 모임',
+        body: '유년부 성탄 발표회를 준비하는 모임이 다음 주 토요일 오전 10시에 있습니다.\n학부모님과 유년부 교역자 선생님들께서는 시간을 비워 주세요.',
+        is_pinned: false, author_id: 'demo-admin',
+        created_at: addDays(now, -1).toISOString(), updated_at: addDays(now, -1).toISOString()
+      }
+    ];
+
     // 교역자 ‘설정’ 탭의 권한 관리용 사용자 목록 (profiles)
     var profiles = [
       { id: 'demo-admin', email: 'pastor@demo.local', display_name: '김남일', role: 'admin', created_at: stamp },
@@ -314,7 +330,8 @@
       visitations: visitations,
       attendance: att,
       settings: settings,
-      profiles: profiles
+      profiles: profiles,
+      notices: notices
     };
   };
 })();

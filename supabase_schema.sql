@@ -24,6 +24,9 @@
 --          (단, 본인 권한과 마지막 남은 관리자의 권한은 해제 불가 — profiles_guard)
 --        - 교회 설정(church_settings: 교회 이름·부제·초대 문구·부서·직분 목록) 관리
 --    · 비로그인(anon) : 모든 테이블/뷰 접근 불가
+--    · 공지사항(notices)
+--        - 로그인한 교인(authenticated)은 모두 읽기 가능
+--        - 작성·수정·삭제는 교역자(관리자)만 가능
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -436,6 +439,53 @@ create policy "church_settings_update_admin" on public.church_settings
   with check (public.is_admin());
 
 revoke all on public.church_settings from anon;
+
+-- ----------------------------------------------------------------------------
+-- 4-2) notices : 교회 공지사항 (교인 수첩 1줄 공지 바 · 공지 모달)
+--    · 로그인한 교인(authenticated)은 모두 읽기 가능
+--    · 작성(INSERT)·수정(UPDATE)·삭제(DELETE)는 교역자(관리자)만 가능
+-- ----------------------------------------------------------------------------
+create table if not exists public.notices (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null,
+  body       text not null,
+  is_pinned  boolean not null default false,
+  author_id  uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists notices_pinned_created_idx on public.notices (is_pinned desc, created_at desc);
+
+drop trigger if exists notices_touch on public.notices;
+create trigger notices_touch
+  before update on public.notices
+  for each row execute function public.touch_updated_at();
+
+alter table public.notices enable row level security;
+
+drop policy if exists "notices_select_authenticated" on public.notices;
+create policy "notices_select_authenticated" on public.notices
+  for select to authenticated
+  using (auth.uid() is not null);
+
+drop policy if exists "notices_insert_admin" on public.notices;
+create policy "notices_insert_admin" on public.notices
+  for insert to authenticated
+  with check (public.is_admin());
+
+drop policy if exists "notices_update_admin" on public.notices;
+create policy "notices_update_admin" on public.notices
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "notices_delete_admin" on public.notices;
+create policy "notices_delete_admin" on public.notices
+  for delete to authenticated
+  using (public.is_admin());
+
+revoke all on public.notices from anon;
 
 -- ----------------------------------------------------------------------------
 -- 5) Storage : 프로필 사진 버킷 'member-photos' (공개 읽기 버킷)
